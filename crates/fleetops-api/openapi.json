@@ -18194,6 +18194,15 @@
           }
         ]
       },
+      "OpsEvent": {
+        "type": "string",
+        "description": "What an operations rule sends about.",
+        "enum": [
+          "agent_offline",
+          "backup_failed",
+          "deploy_failed"
+        ]
+      },
       "PassphraseBody": {
         "type": "object",
         "required": [
@@ -19028,9 +19037,6 @@
           "name",
           "enabled",
           "envs",
-          "min_severity",
-          "fixable_only",
-          "running_only",
           "destinations"
         ],
         "properties": {
@@ -19051,19 +19057,41 @@
             },
             "description": "Environment names; empty is every environment."
           },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OpsEvent"
+            },
+            "description": "Operations rules: what to send about, at least one."
+          },
           "fixable_only": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "CVE rules."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/RuleKind",
+            "description": "`cve` (the default) or `ops`; fixed once the rule exists."
           },
           "min_severity": {
-            "$ref": "#/components/schemas/Severity"
+            "$ref": "#/components/schemas/Severity",
+            "description": "CVE rules."
           },
           "name": {
             "type": "string"
           },
           "running_only": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "CVE rules."
           }
         }
+      },
+      "RuleKind": {
+        "type": "string",
+        "description": "What a rule is about.",
+        "enum": [
+          "cve",
+          "ops"
+        ]
       },
       "RuleView": {
         "type": "object",
@@ -19071,10 +19099,12 @@
           "id",
           "name",
           "enabled",
+          "kind",
           "envs",
           "min_severity",
           "fixable_only",
           "running_only",
+          "events",
           "destinations"
         ],
         "properties": {
@@ -19094,12 +19124,21 @@
               "type": "string"
             }
           },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OpsEvent"
+            }
+          },
           "fixable_only": {
             "type": "boolean"
           },
           "id": {
             "type": "integer",
             "format": "int64"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/RuleKind"
           },
           "min_severity": {
             "$ref": "#/components/schemas/Severity"

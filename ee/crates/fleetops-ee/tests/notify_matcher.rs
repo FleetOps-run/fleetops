@@ -7,7 +7,7 @@ use fleetops_core::{now_unix, Result};
 use fleetops_ee::notify::{
     db::{self as ndb, NewDestination, RuleRow},
     matcher::{baseline_rule, Matcher},
-    model::{DestinationKind, DestinationSecrets, PendingKind},
+    model::{DestinationKind, DestinationSecrets, PendingKind, RuleKind},
 };
 use fleetops_ee::scan::{
     config::Effective,
@@ -117,10 +117,12 @@ impl Fx {
             &RuleRow {
                 name: name.into(),
                 enabled: true,
+                kind: RuleKind::Cve,
                 envs,
                 min_severity: min,
                 fixable_only: true,
                 running_only: true,
+                events: vec![],
                 destinations: vec![self.dest],
             },
             now_unix(),
@@ -388,10 +390,12 @@ async fn unlicensed_matches_nothing() {
         &RuleRow {
             name: "prod".into(),
             enabled: true,
+            kind: RuleKind::Cve,
             envs: vec![prod],
             min_severity: Severity::Critical,
             fixable_only: true,
             running_only: true,
+            events: vec![],
             destinations: vec![x.dest],
         },
         0,

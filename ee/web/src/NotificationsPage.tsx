@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { BellRing, Mail, Plus, ScrollText, Send, Trash2, Waypoints } from "lucide-react";
 import { toast } from "sonner";
-import type { DestinationKind, DestinationView, RuleView, Severity, SmtpSecurity, SmtpView } from "@/api/gen/types.gen";
+import type { DestinationKind, DestinationView, OpsEvent, RuleKind, RuleView, Severity, SmtpSecurity, SmtpView } from "@/api/gen/types.gen";
 import { envsQuery } from "@/api/queries";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Page } from "@/components/Page";
@@ -29,6 +29,8 @@ import {
   notifyKeys,
   putSmtp,
   rulesQuery,
+  EVENT_HINT,
+  EVENT_LABEL,
   SEVERITY_LABEL,
   smtpQuery,
   testDestination,
@@ -126,19 +128,30 @@ function RuleDialog({ rule, destinations, onClose }: { rule?: RuleView; destinat
   const [min, setMin] = useState<Severity>(rule?.min_severity ?? "critical");
   const [fix, setFix] = useState(rule?.fixable_only ?? true);
   const [running, setRunning] = useState(rule?.running_only ?? true);
+  const [kind, setKind] = useState<RuleKind>(rule?.kind ?? "cve");
+  const [events, setEvents] = useState<OpsEvent[]>(rule?.events ?? ["agent_offline", "backup_failed", "deploy_failed"]);
   const [dests, setDests] = useState<number[]>(rule?.destinations ?? []);
   const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
-  const body = { name, enabled: rule?.enabled ?? true, envs: scope, min_severity: min, fixable_only: fix, running_only: running, destinations: dests };
+  const ops = kind === "ops";
+  const body = ops
+    ? { name, kind, enabled: rule?.enabled ?? true, envs: scope, events, destinations: dests }
+    : { name, kind, enabled: rule?.enabled ?? true, envs: scope, min_severity: min, fixable_only: fix, running_only: running, destinations: dests };
   return (
     <FormDialog
       title={rule ? "Edit rule" : "Add rule"}
       submitLabel={rule ? "Save" : "Add"}
-      submitDisabled={!name.trim() || dests.length === 0}
+      submitDisabled={!name.trim() || dests.length === 0 || (ops && events.length === 0)}
       onClose={onClose}
       onSubmit={() => (rule ? updateRule(rule.id, body) : createRule(body)).then(invalidate)}
     >
       <Field id="rule-name" label="Name">
-        <Input id="rule-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Prod → on-call" />
+        <Input id="rule-name" value={name} onChange={(e) => setName(e.target.value)} placeholder={ops ? "Prod → ops channel" : "Prod → on-call"} />
+      </Field>
+      <Field id="rule-kind" label="Alert on">
+        <NativeSelect id="rule-kind" value={kind} disabled={!!rule} onChange={(e) => setKind(e.target.value as RuleKind)}>
+          <option value="cve">New vulnerabilities</option>
+          <option value="ops">Operations failures</option>
+        </NativeSelect>
       </Field>
       <fieldset className="grid gap-1.5">
         <legend className="text-sm font-medium">Environments</legend>
@@ -150,23 +163,40 @@ function RuleDialog({ rule, destinations, onClose }: { rule?: RuleView; destinat
           </label>
         ))}
       </fieldset>
-      <Field id="rule-min" label="Minimum severity">
-        <NativeSelect id="rule-min" value={min} onChange={(e) => setMin(e.target.value as Severity)}>
-          {(["critical", "high", "medium", "low"] as Severity[]).map((s) => (
-            <option key={s} value={s}>
-              {SEVERITY_LABEL[s]}
-            </option>
+      {ops ? (
+        <fieldset className="grid gap-1.5">
+          <legend className="text-sm font-medium">Send when</legend>
+          {(Object.keys(EVENT_LABEL) as OpsEvent[]).map((ev) => (
+            <label key={ev} className="flex items-start gap-2 text-sm">
+              <Checkbox className="mt-0.5" checked={events.includes(ev)} onCheckedChange={() => setEvents(toggle(events, ev))} />
+              <span>
+                {EVENT_LABEL[ev]}
+                <span className="block text-xs text-meta">{EVENT_HINT[ev]}</span>
+              </span>
+            </label>
           ))}
-        </NativeSelect>
-      </Field>
-      <label className="flex items-center gap-2 text-sm">
-        <Checkbox checked={fix} onCheckedChange={(v) => setFix(v === true)} />
-        Only when a fix is available
-      </label>
-      <label className="flex items-center gap-2 text-sm">
-        <Checkbox checked={running} onCheckedChange={(v) => setRunning(v === true)} />
-        Only images with running containers
-      </label>
+        </fieldset>
+      ) : (
+        <>
+          <Field id="rule-min" label="Minimum severity">
+            <NativeSelect id="rule-min" value={min} onChange={(e) => setMin(e.target.value as Severity)}>
+              {(["critical", "high", "medium", "low"] as Severity[]).map((s) => (
+                <option key={s} value={s}>
+                  {SEVERITY_LABEL[s]}
+                </option>
+              ))}
+            </NativeSelect>
+          </Field>
+          <label className="flex items-center gap-2 text-sm">
+            <Checkbox checked={fix} onCheckedChange={(v) => setFix(v === true)} />
+            Only when a fix is available
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <Checkbox checked={running} onCheckedChange={(v) => setRunning(v === true)} />
+            Only images with running containers
+          </label>
+        </>
+      )}
       <fieldset className="grid gap-1.5">
         <legend className="text-sm font-medium">Send to</legend>
         {destinations.length === 0 && <p className="text-xs text-meta">Add a destination first.</p>}
@@ -390,7 +420,7 @@ export function NotificationsPage() {
           }
         >
           {rules.length === 0 ? (
-            <p className="p-4 text-sm text-ink-muted">No rules yet. A rule decides which new CVEs go to which destinations.</p>
+            <p className="p-4 text-sm text-ink-muted">No rules yet. A rule decides which new CVEs or operations failures go to which destinations.</p>
           ) : (
             <table aria-label="Rules" className="w-full text-sm">
               <tbody>

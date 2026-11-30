@@ -3,6 +3,7 @@
 
 use super::db;
 use super::model::{build, Message, RuleRef};
+use super::ops;
 use super::send::{deliver, LiveTransport, Transport};
 use crate::scan::model::Severity;
 use fleetops_api::AppState;
@@ -21,9 +22,14 @@ pub const PARALLEL: usize = 4;
 /// Finished deliveries are forgotten after this.
 pub const KEEP_SECS: i64 = 30 * 86_400;
 
+/// After a start, agents get this long to reconnect before any is judged.
+pub const STARTUP_GRACE: i64 = 60;
+
 pub struct Notifier {
     transport: Arc<dyn Transport>,
     pruned_at: Mutex<i64>,
+    /// The first tick: when this server started watching agents.
+    started_at: Mutex<Option<i64>>,
 }
 
 impl Notifier {
@@ -32,6 +38,7 @@ impl Notifier {
         Arc::new(Notifier {
             transport: transport.unwrap_or_else(|| Arc::new(LiveTransport::default())),
             pruned_at: Mutex::new(0),
+            started_at: Mutex::new(None),
         })
     }
 
@@ -46,6 +53,9 @@ impl Notifier {
     pub async fn tick(&self, s: &AppState, now: i64) {
         if !s.entitlements.has(Feature::Notifications) {
             return;
+        }
+        if let Err(e) = self.ops(s, now).await {
+            tracing::warn!(error = %e, "notifications: could not check operations");
         }
         if let Err(e) = self.flush(s, now).await {
             tracing::warn!(error = %e, "notifications: could not flush batches");
@@ -64,6 +74,14 @@ impl Notifier {
         if prune {
             let _ = db::prune_deliveries(&s.store, now - KEEP_SECS).await;
         }
+    }
+
+    async fn ops(&self, s: &AppState, now: i64) -> Result<()> {
+        let started = *self.started_at.lock().unwrap().get_or_insert(now);
+        let rules = db::list_rules(&s.store).await?;
+        ops::audit_pass(s, &rules, now).await?;
+        let quiet = now - started < STARTUP_GRACE;
+        ops::agent_pass(s, &rules, now, quiet, &|e| ops::agent_connected(s, e)).await
     }
 
     async fn flush(&self, s: &AppState, now: i64) -> Result<()> {

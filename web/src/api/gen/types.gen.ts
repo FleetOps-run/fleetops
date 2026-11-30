@@ -1923,6 +1923,11 @@ export type NodeUpdate = NodeChange & {
     confirm?: string | null;
 };
 
+/**
+ * What an operations rule sends about.
+ */
+export type OpsEvent = 'agent_offline' | 'backup_failed' | 'deploy_failed';
+
 export type PassphraseBody = {
     passphrase: string;
 };
@@ -2237,18 +2242,42 @@ export type RuleBody = {
      * Environment names; empty is every environment.
      */
     envs: Array<string>;
-    fixable_only: boolean;
-    min_severity: Severity;
+    /**
+     * Operations rules: what to send about, at least one.
+     */
+    events?: Array<OpsEvent>;
+    /**
+     * CVE rules.
+     */
+    fixable_only?: boolean;
+    /**
+     * `cve` (the default) or `ops`; fixed once the rule exists.
+     */
+    kind?: RuleKind;
+    /**
+     * CVE rules.
+     */
+    min_severity?: Severity;
     name: string;
-    running_only: boolean;
+    /**
+     * CVE rules.
+     */
+    running_only?: boolean;
 };
+
+/**
+ * What a rule is about.
+ */
+export type RuleKind = 'cve' | 'ops';
 
 export type RuleView = {
     destinations: Array<number>;
     enabled: boolean;
     envs: Array<string>;
+    events: Array<OpsEvent>;
     fixable_only: boolean;
     id: number;
+    kind: RuleKind;
     min_severity: Severity;
     name: string;
     running_only: boolean;

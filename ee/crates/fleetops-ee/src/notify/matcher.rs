@@ -2,7 +2,7 @@
 //! only the existing state (baseline).
 
 use super::db;
-use super::model::{in_scope, matches, repository, PendingItem, PendingKind, Rule};
+use super::model::{in_scope, matches, repository, PendingItem, PendingKind, Rule, RuleKind};
 use crate::scan::db as sdb;
 use crate::scan::engine::ScanEvents;
 use crate::scan::model::{Finding, ImageKey, ImageUse};
@@ -176,6 +176,9 @@ pub async fn baseline_rule(s: &AppState, rule_id: i64) -> Result<()> {
     let Some(rule) = db::get_rule(&s.store, rule_id).await? else {
         return Ok(());
     };
+    if rule.kind != RuleKind::Cve {
+        return Ok(());
+    }
     let names = env_names(s).await?;
     let uses = all_uses(s, &names).await?;
     let mut fresh = Vec::new();
@@ -198,7 +201,7 @@ impl Matcher {
         let rules: Vec<Rule> = db::list_rules(&s.store)
             .await?
             .into_iter()
-            .filter(|r| r.enabled)
+            .filter(|r| r.enabled && r.kind == RuleKind::Cve)
             .collect();
         if rules.is_empty() {
             return Ok(());
@@ -221,7 +224,7 @@ impl Matcher {
         let rules: Vec<Rule> = db::list_rules(&s.store)
             .await?
             .into_iter()
-            .filter(|r| r.enabled && covers(r, env_id))
+            .filter(|r| r.enabled && r.kind == RuleKind::Cve && covers(r, env_id))
             .collect();
         if rules.is_empty() {
             return Ok(());

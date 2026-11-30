@@ -53,6 +53,59 @@ describe("notifications page", () => {
     expect(within(d).getByRole("button", { name: "Add" })).toBeEnabled();
   });
 
+  it("creates an operations rule with the events picked", async () => {
+    const calls = mockFetch({
+      ...page(),
+      "POST /api/v1/ee/notifications/rules": {
+        json: { id: 5, name: "ops", kind: "ops", enabled: true, envs: [], events: ["agent_offline"], min_severity: "critical", fixable_only: false, running_only: false, destinations: [1] },
+      },
+    });
+    renderApp("/admin/notifications");
+    await userEvent.click(await screen.findByRole("button", { name: "Add rule" }));
+    const d = await screen.findByRole("dialog", { name: "Add rule" });
+    await userEvent.type(within(d).getByLabelText("Name"), "ops");
+    await userEvent.selectOptions(within(d).getByLabelText("Alert on"), "ops");
+    expect(within(d).queryByLabelText("Minimum severity")).toBeNull();
+    await userEvent.click(within(d).getByRole("checkbox", { name: /Backup failed/ }));
+    await userEvent.click(within(d).getByRole("checkbox", { name: /Deploy failed/ }));
+    await userEvent.click(within(d).getByRole("checkbox", { name: "on-call" }));
+    await userEvent.click(within(d).getByRole("button", { name: "Add" }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.method === "POST")?.body).toEqual({
+        name: "ops",
+        kind: "ops",
+        enabled: true,
+        envs: [],
+        events: ["agent_offline"],
+        destinations: [1],
+      }),
+    );
+  });
+
+  it("an operations rule needs at least one event", async () => {
+    mockFetch(page());
+    renderApp("/admin/notifications");
+    await userEvent.click(await screen.findByRole("button", { name: "Add rule" }));
+    const d = await screen.findByRole("dialog", { name: "Add rule" });
+    await userEvent.type(within(d).getByLabelText("Name"), "ops");
+    await userEvent.selectOptions(within(d).getByLabelText("Alert on"), "ops");
+    await userEvent.click(within(d).getByRole("checkbox", { name: "on-call" }));
+    for (const ev of [/Agent offline/, /Backup failed/, /Deploy failed/]) await userEvent.click(within(d).getByRole("checkbox", { name: ev }));
+    expect(within(d).getByRole("button", { name: "Add" })).toBeDisabled();
+  });
+
+  it("lists an operations rule by its events", async () => {
+    mockFetch(
+      page({
+        "GET /api/v1/ee/notifications/rules": {
+          json: [{ id: 5, name: "ops", kind: "ops", enabled: true, envs: [], events: ["agent_offline", "deploy_failed"], min_severity: "critical", fixable_only: false, running_only: false, destinations: [1] }],
+        },
+      }),
+    );
+    renderApp("/admin/notifications");
+    expect(await screen.findByText("Agent offline · Deploy failed")).toBeInTheDocument();
+  });
+
   it("shows a failing destination's error", async () => {
     mockFetch(page({ "GET /api/v1/ee/notifications/destinations": { json: [{ ...SLACK, last_error: "answered 404 (hooks.slack.com): no_team", last_error_at: 1 }] } }));
     renderApp("/admin/notifications");

@@ -1,6 +1,6 @@
 # Notifications
 
-Enterprise. FleetOps tells your team about new vulnerabilities in the images you run, on Slack, by email, on Microsoft Teams or Discord, through PagerDuty, or to a webhook of your own. It builds on [image scanning](security-scanning.md): turn scanning on first.
+Enterprise. FleetOps tells your team about new vulnerabilities in the images you run, and about operations failures (an agent that goes offline, a scheduled backup or a stack deploy that fails), on Slack, by email, on Microsoft Teams or Discord, through PagerDuty, or to a webhook of your own. Vulnerability alerts build on [image scanning](security-scanning.md): turn scanning on first.
 
 Nothing is sent until an admin adds a **destination** and a **rule** in **Admin → Notifications**.
 
@@ -25,7 +25,11 @@ Enter your mail server or relay: host, port, security (STARTTLS, TLS or none), u
 
 ## Rules
 
-A rule picks what to send where:
+A rule alerts on either **new vulnerabilities** or **operations failures**, picked when it is created.
+
+### Vulnerability rules
+
+A vulnerability rule picks what to send where:
 
 - **Environments**: some, or every environment when none is picked.
 - **Minimum severity**: critical, high, medium or low.
@@ -33,6 +37,19 @@ A rule picks what to send where:
 - **Send to**: one or more destinations.
 
 For example, *Prod → on-call*: production environments, critical, fix only, running only, to the on-call Slack channel; *Dev → security*: dev environments, high and above, to the security channel.
+
+### Operations rules
+
+An operations rule picks:
+
+- **Environments**: some, or every environment when none is picked.
+- **Send when**, one or more of:
+  - **Agent offline**: an agent environment's agent (Docker, Kubernetes or Swarm) has been disconnected for 5 minutes. Shorter drops, such as an agent restart or upgrade, stay quiet. When it reconnects, a **back online** message follows, with how long it was gone. A Swarm counts as offline when no manager's agent is connected. Agents that haven't enrolled yet are not watched.
+  - **Backup failed**: a scheduled backup failed. Backups aren't tied to an environment, so this goes to every rule that asks for it, whatever its environments.
+  - **Deploy failed**: a stack deploy, rollback or git sync failed. A git sync that keeps failing on every poll is sent once an hour per stack.
+- **Send to**: one or more destinations.
+
+Operations alerts start from when the server first runs with this feature: older failures in the audit log are not sent. After the server starts, agents get a minute to reconnect before any is judged.
 
 ## What gets sent
 
@@ -66,6 +83,15 @@ The page lists recent deliveries. A failed send is retried after 2 minutes and a
 
 `event` is `image.new` for a new image, with `image` (`repository`, `image_ref`, `envs`, `running`) and `cves` instead.
 
+Operations rules send these events, each with `version`, `event` and `rule` as above:
+
+| `event` | Fields |
+|---|---|
+| `agent.offline` | `env`, `since` and `last_seen_at` (Unix seconds), `reason` (why the last session ended, or `null`) |
+| `agent.online` | `env`, `down_secs` |
+| `backup.failed` | `error`, `target` (`s3`, `local`, ...), `trigger` |
+| `deploy.failed` | `env`, `stack`, `action` (`deploy`, `rollback` or `git sync`), `error`, `revision`, `commit`, `by` (a user name, or `git`) |
+
 With a signing secret, `X-FleetOps-Signature: sha256=<hex>` is the HMAC-SHA256 of the raw body. To check it:
 
 ```python
@@ -75,3 +101,5 @@ ok = hmac.compare_digest(expected, request.headers["X-FleetOps-Signature"])
 ```
 
 PagerDuty gets an Events API v2 `trigger` with `dedup_key` `fleetops:<rule>:<CVE>` (or `fleetops:<rule>:image:<repository>`), so repeats update one incident; severity maps critical→critical, high→error, medium→warning, low→info.
+
+For operations alerts the `dedup_key` is `fleetops:<rule>:agent:<env>`, `fleetops:<rule>:backup` or `fleetops:<rule>:stack:<env>/<stack>`. An agent offline is `critical`, failed backups and deploys are `error`, and an agent coming back sends a `resolve` for its offline incident.
