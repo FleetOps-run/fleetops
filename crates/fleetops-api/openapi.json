@@ -18200,7 +18200,8 @@
         "enum": [
           "agent_offline",
           "backup_failed",
-          "deploy_failed"
+          "deploy_failed",
+          "container_failed"
         ]
       },
       "PassphraseBody": {
