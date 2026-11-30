@@ -4,7 +4,7 @@
 
 use super::db::{self, DeliveryStatus, NewDestination, RuleRow, SmtpRow};
 use super::matcher::baseline_rule;
-use super::model::{DestinationKind, DestinationSecrets, Rule, SmtpSecurity};
+use super::model::{DestinationKind, DestinationSecrets, OpsEvent, Rule, RuleKind, SmtpSecurity};
 use super::notifier::Notifier;
 use super::send::host_of;
 use crate::scan::db::PasswordChange;
@@ -60,12 +60,28 @@ pub struct DestinationBody {
 pub struct RuleBody {
     pub name: String,
     pub enabled: bool,
+    /// `cve` (the default) or `ops`; fixed once the rule exists.
+    #[serde(default)]
+    pub kind: RuleKind,
     /// Environment names; empty is every environment.
     pub envs: Vec<String>,
+    /// CVE rules.
+    #[serde(default = "critical")]
     pub min_severity: Severity,
+    /// CVE rules.
+    #[serde(default)]
     pub fixable_only: bool,
+    /// CVE rules.
+    #[serde(default)]
     pub running_only: bool,
+    /// Operations rules: what to send about, at least one.
+    #[serde(default)]
+    pub events: Vec<OpsEvent>,
     pub destinations: Vec<i64>,
+}
+
+fn critical() -> Severity {
+    Severity::Critical
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -73,10 +89,12 @@ pub struct RuleView {
     pub id: i64,
     pub name: String,
     pub enabled: bool,
+    pub kind: RuleKind,
     pub envs: Vec<String>,
     pub min_severity: Severity,
     pub fixable_only: bool,
     pub running_only: bool,
+    pub events: Vec<OpsEvent>,
     pub destinations: Vec<i64>,
 }
 
@@ -415,6 +433,7 @@ fn rule_view(r: &Rule, names: &HashMap<i64, String>) -> RuleView {
         id: r.id,
         name: r.name.clone(),
         enabled: r.enabled,
+        kind: r.kind,
         envs: r
             .envs
             .iter()
@@ -423,7 +442,15 @@ fn rule_view(r: &Rule, names: &HashMap<i64, String>) -> RuleView {
         min_severity: r.min_severity,
         fixable_only: r.fixable_only,
         running_only: r.running_only,
+        events: r.events.clone(),
         destinations: r.destinations.clone(),
+    }
+}
+
+fn rule_detail(b: &RuleBody, row: &RuleRow) -> serde_json::Value {
+    match row.kind {
+        RuleKind::Cve => json!({"envs": b.envs, "min_severity": row.min_severity}),
+        RuleKind::Ops => json!({"kind": "ops", "envs": b.envs, "events": row.events}),
     }
 }
 
@@ -432,9 +459,28 @@ async fn rule_row(s: &AppState, b: &RuleBody) -> Result<RuleRow> {
     if b.destinations.is_empty() {
         return Err(invalid("send to at least one destination"));
     }
-    if b.min_severity == Severity::Unknown {
-        return Err(invalid("pick critical, high, medium or low"));
+    let mut events = b.events.clone();
+    events.sort();
+    events.dedup();
+    match b.kind {
+        RuleKind::Cve => {
+            if b.min_severity == Severity::Unknown {
+                return Err(invalid("pick critical, high, medium or low"));
+            }
+            if !events.is_empty() {
+                return Err(invalid("events are for operations rules"));
+            }
+        }
+        RuleKind::Ops => {
+            if events.is_empty() {
+                return Err(invalid(
+                    "pick at least one: agent offline, backup failed or deploy failed",
+                ));
+            }
+        }
     }
+    // Operations rules don't use the CVE filters: stored neutral.
+    let ops = b.kind == RuleKind::Ops;
     let envs = b
         .envs
         .iter()
@@ -447,10 +493,16 @@ async fn rule_row(s: &AppState, b: &RuleBody) -> Result<RuleRow> {
     Ok(RuleRow {
         name: check_name(&b.name)?,
         enabled: b.enabled,
+        kind: b.kind,
         envs,
-        min_severity: b.min_severity,
-        fixable_only: b.fixable_only,
-        running_only: b.running_only,
+        min_severity: if ops {
+            Severity::Critical
+        } else {
+            b.min_severity
+        },
+        fixable_only: b.fixable_only && !ops,
+        running_only: b.running_only && !ops,
+        events,
         destinations: b.destinations.clone(),
     })
 }
@@ -504,7 +556,7 @@ pub async fn create_rule(
         cu.user.id,
         "notification.rule.create",
         &row.name,
-        json!({"envs": b.envs, "min_severity": b.min_severity}),
+        rule_detail(&b, &row),
     )
     .await;
     Ok(Json(one_rule(&s, id).await?))
@@ -523,12 +575,16 @@ pub async fn update_rule(
     let before = db::get_rule(&s.store, id)
         .await?
         .ok_or_else(|| Error::NotFound(format!("rule {id}")))?;
+    if before.kind != row.kind {
+        return Err(invalid("a rule's kind can't change; make a new rule instead").into());
+    }
     // A lower threshold, dropping a filter, or turning back on makes CVEs it
     // was never told about match: record them silently, with the rule off.
-    let rebaseline = row.min_severity < before.min_severity
-        || (before.fixable_only && !row.fixable_only)
-        || (before.running_only && !row.running_only)
-        || (!before.enabled && row.enabled);
+    let rebaseline = row.kind == RuleKind::Cve
+        && (row.min_severity < before.min_severity
+            || (before.fixable_only && !row.fixable_only)
+            || (before.running_only && !row.running_only)
+            || (!before.enabled && row.enabled));
     let off = RuleRow {
         enabled: false,
         ..row.clone()
@@ -546,7 +602,7 @@ pub async fn update_rule(
         cu.user.id,
         "notification.rule.update",
         &row.name,
-        json!({"envs": b.envs, "min_severity": b.min_severity}),
+        rule_detail(&b, &row),
     )
     .await;
     Ok(Json(one_rule(&s, id).await?))

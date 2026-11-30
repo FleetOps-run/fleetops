@@ -537,3 +537,32 @@ async fn re_enabling_a_rule_baselines() {
         "what happened while it was off is not news"
     );
 }
+
+#[tokio::test]
+async fn ops_rule_needs_events_and_keeps_its_kind() {
+    let x = fx(true).await;
+    let d = x.slack().await;
+    let rules = "/api/v1/ee/notifications/rules";
+    let none = json!({"name": "ops", "enabled": true, "kind": "ops", "envs": [], "events": [], "destinations": [d]});
+    let (st, _, _) = x.send("POST", rules, Some(none), &x.admin).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST, "no events");
+    let cve_with_events = json!({"name": "c", "enabled": true, "envs": [], "min_severity": "high",
+        "events": ["agent_offline"], "destinations": [d]});
+    let (st, _, _) = x.send("POST", rules, Some(cve_with_events), &x.admin).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST, "events on a CVE rule");
+
+    let body = json!({"name": "ops", "enabled": true, "kind": "ops", "envs": [],
+        "events": ["deploy_failed", "agent_offline", "deploy_failed"], "destinations": [d]});
+    let (st, v, t) = x.send("POST", rules, Some(body), &x.admin).await;
+    assert_eq!(st, StatusCode::OK, "{t}");
+    assert_eq!(v["kind"], "ops");
+    assert_eq!(v["events"], json!(["agent_offline", "deploy_failed"]));
+    assert_eq!(v["fixable_only"], false);
+    let id = v["id"].as_i64().unwrap();
+    let to_cve = json!({"name": "ops", "enabled": true, "kind": "cve", "envs": [],
+        "min_severity": "high", "destinations": [d]});
+    let (st, _, t) = x
+        .send("PUT", &format!("{rules}/{id}"), Some(to_cve), &x.admin)
+        .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST, "{t}");
+}

@@ -1,8 +1,8 @@
 //! The notification tables.
 
 use super::model::{
-    Destination, DestinationKind, DestinationSecrets, Message, PendingGroup, PendingItem,
-    PendingKind, Rule, SmtpConfig, SmtpSecurity,
+    Destination, DestinationKind, DestinationSecrets, Message, OpsEvent, PendingGroup, PendingItem,
+    PendingKind, Rule, RuleKind, SmtpConfig, SmtpSecurity,
 };
 use crate::scan::db::PasswordChange;
 use crate::scan::model::Severity;
@@ -211,10 +211,12 @@ pub async fn set_destination_error(
 pub struct RuleRow {
     pub name: String,
     pub enabled: bool,
+    pub kind: RuleKind,
     pub envs: Vec<i64>,
     pub min_severity: Severity,
     pub fixable_only: bool,
     pub running_only: bool,
+    pub events: Vec<OpsEvent>,
     pub destinations: Vec<i64>,
 }
 
@@ -247,15 +249,17 @@ async fn set_rule_destinations(
 pub async fn create_rule(store: &Store, r: &RuleRow, now: i64) -> Result<i64> {
     let mut tx = store.pool().begin().await.map_err(db_err)?;
     let id = sqlx::query(
-        "INSERT INTO ee_notify_rules (name, enabled, envs, min_severity, fixable_only, running_only,
-             created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO ee_notify_rules (name, enabled, kind, envs, min_severity, fixable_only,
+             running_only, events, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(&r.name)
     .bind(r.enabled)
+    .bind(r.kind.as_str())
     .bind(serde_json::to_string(&r.envs).map_err(json_err)?)
     .bind(r.min_severity.as_str())
     .bind(r.fixable_only)
     .bind(r.running_only)
+    .bind(serde_json::to_string(&r.events).map_err(json_err)?)
     .bind(now)
     .bind(now)
     .execute(&mut *tx)
@@ -270,15 +274,17 @@ pub async fn create_rule(store: &Store, r: &RuleRow, now: i64) -> Result<i64> {
 pub async fn update_rule(store: &Store, id: i64, r: &RuleRow, now: i64) -> Result<()> {
     let mut tx = store.pool().begin().await.map_err(db_err)?;
     let n = sqlx::query(
-        "UPDATE ee_notify_rules SET name = ?, enabled = ?, envs = ?, min_severity = ?,
-             fixable_only = ?, running_only = ?, updated_at = ? WHERE id = ?",
+        "UPDATE ee_notify_rules SET name = ?, enabled = ?, kind = ?, envs = ?, min_severity = ?,
+             fixable_only = ?, running_only = ?, events = ?, updated_at = ? WHERE id = ?",
     )
     .bind(&r.name)
     .bind(r.enabled)
+    .bind(r.kind.as_str())
     .bind(serde_json::to_string(&r.envs).map_err(json_err)?)
     .bind(r.min_severity.as_str())
     .bind(r.fixable_only)
     .bind(r.running_only)
+    .bind(serde_json::to_string(&r.events).map_err(json_err)?)
     .bind(now)
     .bind(id)
     .execute(&mut *tx)
@@ -306,7 +312,7 @@ pub async fn delete_rule(store: &Store, id: i64) -> Result<()> {
 
 pub async fn list_rules(store: &Store) -> Result<Vec<Rule>> {
     let rows = sqlx::query(
-        "SELECT id, name, enabled, envs, min_severity, fixable_only, running_only
+        "SELECT id, name, enabled, kind, envs, min_severity, fixable_only, running_only, events
          FROM ee_notify_rules ORDER BY name",
     )
     .fetch_all(store.pool())
@@ -326,10 +332,13 @@ pub async fn list_rules(store: &Store) -> Result<Vec<Rule>> {
                 id,
                 name: r.get("name"),
                 enabled: r.get("enabled"),
+                kind: RuleKind::parse(r.get::<String, _>("kind").as_str()),
                 envs: serde_json::from_str(r.get::<String, _>("envs").as_str()).unwrap_or_default(),
                 min_severity: Severity::parse(r.get::<String, _>("min_severity").as_str()),
                 fixable_only: r.get("fixable_only"),
                 running_only: r.get("running_only"),
+                events: serde_json::from_str(r.get::<String, _>("events").as_str())
+                    .unwrap_or_default(),
                 destinations: links
                     .iter()
                     .filter(|(rid, _)| *rid == id)
@@ -853,4 +862,133 @@ pub async fn rules_only_sending_to(store: &Store, dest: i64) -> Result<Vec<Strin
         .filter(|r| r.destinations == [dest])
         .map(|r| r.name)
         .collect())
+}
+
+/// The audit entry operations alerts have read up to; `None` the first time.
+pub async fn ops_cursor(store: &Store) -> Result<Option<i64>> {
+    sqlx::query_scalar("SELECT audit_id FROM ee_notify_ops_cursor WHERE id = 1")
+        .fetch_optional(store.pool())
+        .await
+        .map_err(db_err)
+}
+
+pub async fn set_ops_cursor(store: &Store, audit_id: i64) -> Result<()> {
+    sqlx::query(
+        "INSERT INTO ee_notify_ops_cursor (id, audit_id) VALUES (1, ?)
+         ON CONFLICT (id) DO UPDATE SET audit_id = excluded.audit_id",
+    )
+    .bind(audit_id)
+    .execute(store.pool())
+    .await
+    .map_err(db_err)?;
+    Ok(())
+}
+
+/// The newest audit entry's id, 0 with none.
+pub async fn last_audit_id(store: &Store) -> Result<i64> {
+    sqlx::query_scalar("SELECT COALESCE(MAX(id), 0) FROM audit_log")
+        .fetch_one(store.pool())
+        .await
+        .map_err(db_err)
+}
+
+/// An agent seen disconnected: since when, and when its alert went out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AgentDown {
+    pub env_id: i64,
+    pub down_since: i64,
+    pub alerted_at: Option<i64>,
+}
+
+pub async fn agents_down(store: &Store) -> Result<Vec<AgentDown>> {
+    let rows: Vec<(i64, i64, Option<i64>)> =
+        sqlx::query_as("SELECT env_id, down_since, alerted_at FROM ee_notify_agent_down")
+            .fetch_all(store.pool())
+            .await
+            .map_err(db_err)?;
+    Ok(rows
+        .into_iter()
+        .map(|(env_id, down_since, alerted_at)| AgentDown {
+            env_id,
+            down_since,
+            alerted_at,
+        })
+        .collect())
+}
+
+pub async fn set_agent_down(store: &Store, d: &AgentDown) -> Result<()> {
+    sqlx::query(
+        "INSERT INTO ee_notify_agent_down (env_id, down_since, alerted_at) VALUES (?, ?, ?)
+         ON CONFLICT (env_id) DO UPDATE SET down_since = excluded.down_since,
+             alerted_at = excluded.alerted_at",
+    )
+    .bind(d.env_id)
+    .bind(d.down_since)
+    .bind(d.alerted_at)
+    .execute(store.pool())
+    .await
+    .map_err(db_err)?;
+    Ok(())
+}
+
+pub async fn clear_agent_down(store: &Store, env_id: i64) -> Result<()> {
+    sqlx::query("DELETE FROM ee_notify_agent_down WHERE env_id = ?")
+        .bind(env_id)
+        .execute(store.pool())
+        .await
+        .map_err(db_err)?;
+    Ok(())
+}
+
+/// Whether `rule` sent about `key` after `since`.
+pub async fn ops_sent_since(store: &Store, rule: i64, key: &str, since: i64) -> Result<bool> {
+    let at: Option<i64> =
+        sqlx::query_scalar("SELECT sent_at FROM ee_notify_ops_sent WHERE rule_id = ? AND key = ?")
+            .bind(rule)
+            .bind(key)
+            .fetch_optional(store.pool())
+            .await
+            .map_err(db_err)?;
+    Ok(at.is_some_and(|t| t > since))
+}
+
+/// Queues `m` for each of `rule`'s destinations and, with `key`, records
+/// that the rule sent about it now.
+pub async fn enqueue_ops(
+    store: &Store,
+    rule: &Rule,
+    key: Option<&str>,
+    m: &Message,
+    now: i64,
+) -> Result<()> {
+    let mut tx = store.pool().begin().await.map_err(db_err)?;
+    let body = serde_json::to_string(m).map_err(json_err)?;
+    for d in &rule.destinations {
+        sqlx::query(
+            "INSERT INTO ee_notify_deliveries (destination_id, rule_id, title, message, status, next_at, created_at)
+             VALUES (?, ?, ?, ?, 'queued', ?, ?)",
+        )
+        .bind(d)
+        .bind(rule.id)
+        .bind(m.title())
+        .bind(&body)
+        .bind(now)
+        .bind(now)
+        .execute(&mut *tx)
+        .await
+        .map_err(db_err)?;
+    }
+    if let Some(k) = key {
+        sqlx::query(
+            "INSERT INTO ee_notify_ops_sent (rule_id, key, sent_at) VALUES (?, ?, ?)
+             ON CONFLICT (rule_id, key) DO UPDATE SET sent_at = excluded.sent_at",
+        )
+        .bind(rule.id)
+        .bind(k)
+        .bind(now)
+        .execute(&mut *tx)
+        .await
+        .map_err(db_err)?;
+    }
+    tx.commit().await.map_err(db_err)
 }

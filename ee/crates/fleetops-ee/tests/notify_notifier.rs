@@ -6,7 +6,7 @@ use fleetops_core::env::Environment;
 use fleetops_core::{now_unix, Error, Result};
 use fleetops_ee::notify::{
     db::{self as ndb, DeliveryStatus, NewDestination, RuleRow},
-    model::{DestinationKind, DestinationSecrets, PendingItem, PendingKind, SmtpConfig},
+    model::{DestinationKind, DestinationSecrets, PendingItem, PendingKind, RuleKind, SmtpConfig},
     notifier::Notifier,
     send::Transport,
 };
@@ -133,10 +133,12 @@ impl Fx {
             &RuleRow {
                 name: "prod".into(),
                 enabled: true,
+                kind: RuleKind::Cve,
                 envs: vec![],
                 min_severity: Severity::Critical,
                 fixable_only: true,
                 running_only: true,
+                events: vec![],
                 destinations: dests,
             },
             0,

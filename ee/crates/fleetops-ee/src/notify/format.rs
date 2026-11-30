@@ -1,6 +1,8 @@
 //! One message, in each destination's format. Pure: no I/O.
 
-use super::model::{image_link, security_link, CveLine, ImageLine, Message};
+use super::model::{
+    duration_words, image_link, page_link, security_link, CveLine, ImageLine, Message,
+};
 use crate::scan::model::Severity;
 use hmac::{Hmac, KeyInit, Mac};
 use serde_json::{json, Value};
@@ -95,7 +97,76 @@ pub fn body_lines(m: &Message) -> Vec<String> {
             v.extend(cve_lines(cves, *more).into_iter().map(|l| format!("• {l}")));
             v
         }
+        Message::AgentOffline {
+            since,
+            last_seen_at,
+            reason,
+            ..
+        } => {
+            let mut v = vec![format!("Disconnected since {} (UTC).", utc(*since))];
+            if let Some(t) = last_seen_at {
+                v.push(format!("Last seen {} (UTC).", utc(*t)));
+            }
+            if let Some(r) = reason {
+                v.push(format!("Reason: {r}"));
+            }
+            v
+        }
+        Message::AgentOnline { down_secs, .. } => vec![format!(
+            "Connected again after {}.",
+            duration_words(*down_secs)
+        )],
+        Message::BackupFailed {
+            error,
+            target,
+            trigger,
+            ..
+        } => {
+            let mut v = Vec::new();
+            if let Some(e) = error {
+                v.push(format!("Error: {e}"));
+            }
+            if let Some(t) = target {
+                v.push(format!("Target: {t}"));
+            }
+            if let Some(t) = trigger {
+                v.push(format!("Trigger: {t}"));
+            }
+            v
+        }
+        Message::DeployFailed {
+            error,
+            revision,
+            commit,
+            by,
+            ..
+        } => {
+            let mut v = Vec::new();
+            if let Some(e) = error {
+                v.push(format!("Error: {e}"));
+            }
+            if let Some(r) = revision {
+                v.push(format!("Revision: {r}"));
+            }
+            if let Some(c) = commit {
+                v.push(format!(
+                    "Commit: {}",
+                    c.chars().take(12).collect::<String>()
+                ));
+            }
+            if let Some(b) = by {
+                v.push(format!("Started by: {b}"));
+            }
+            v
+        }
     }
+}
+
+/// `ts` as `2026-12-01 14:05`.
+fn utc(ts: i64) -> String {
+    jiff::Timestamp::from_second(ts)
+        .map(|t| t.strftime("%Y-%m-%d %H:%M").to_string())
+        .unwrap_or_else(|_| ts.to_string())
 }
 
 fn link(m: &Message, public: Option<&str>) -> Option<String> {
@@ -111,6 +182,11 @@ fn link(m: &Message, public: Option<&str>) -> Option<String> {
                 security_link(p, &envs)
             }
         },
+        Message::AgentOffline { .. } | Message::AgentOnline { .. } => {
+            page_link(p, &["admin", "envs"])
+        }
+        Message::BackupFailed { .. } => page_link(p, &["admin", "backup"]),
+        Message::DeployFailed { env, stack, .. } => page_link(p, &["envs", env, "stacks", stack]),
     })
 }
 
@@ -122,6 +198,27 @@ fn worst(m: &Message) -> Severity {
             .map(|c| c.severity)
             .max()
             .unwrap_or(Severity::Unknown),
+        Message::AgentOffline { .. } => Severity::Critical,
+        Message::BackupFailed { .. } | Message::DeployFailed { .. } => Severity::High,
+        Message::AgentOnline { .. } => Severity::Low,
+    }
+}
+
+/// What PagerDuty groups repeats under; the same key for an agent going
+/// offline and coming back, so coming back resolves the incident.
+fn dedup_key(m: &Message) -> String {
+    match m {
+        Message::NewCve { rule, cve, .. } => format!("fleetops:{}:{cve}", rule.id),
+        Message::NewImage {
+            rule, repository, ..
+        } => format!("fleetops:{}:image:{repository}", rule.id),
+        Message::AgentOffline { rule, env, .. } | Message::AgentOnline { rule, env, .. } => {
+            format!("fleetops:{}:agent:{env}", rule.id)
+        }
+        Message::BackupFailed { rule, .. } => format!("fleetops:{}:backup", rule.id),
+        Message::DeployFailed {
+            rule, env, stack, ..
+        } => format!("fleetops:{}:stack:{env}/{stack}", rule.id),
     }
 }
 
@@ -199,16 +296,15 @@ pub fn pagerduty(m: &Message, routing_key: &str, public: Option<&str>) -> Value 
         Severity::Medium => "warning",
         _ => "info",
     };
-    let dedup = match m {
-        Message::NewCve { rule, cve, .. } => format!("fleetops:{}:{cve}", rule.id),
-        Message::NewImage {
-            rule, repository, ..
-        } => format!("fleetops:{}:image:{repository}", rule.id),
+    let action = if matches!(m, Message::AgentOnline { .. }) {
+        "resolve"
+    } else {
+        "trigger"
     };
     let mut ev = json!({
         "routing_key": routing_key,
-        "event_action": "trigger",
-        "dedup_key": dedup,
+        "event_action": action,
+        "dedup_key": dedup_key(m),
         "payload": {
             "summary": m.title(),
             "source": "fleetops",
@@ -261,6 +357,66 @@ pub fn generic(m: &Message) -> Value {
             "cves": cves,
             "more": more,
         }),
+        Message::AgentOffline {
+            rule,
+            env,
+            since,
+            last_seen_at,
+            reason,
+        } => json!({
+            "version": 1,
+            "event": "agent.offline",
+            "rule": {"id": rule.id, "name": rule.name},
+            "env": env,
+            "since": since,
+            "last_seen_at": last_seen_at,
+            "reason": reason,
+        }),
+        Message::AgentOnline {
+            rule,
+            env,
+            down_secs,
+        } => json!({
+            "version": 1,
+            "event": "agent.online",
+            "rule": {"id": rule.id, "name": rule.name},
+            "env": env,
+            "down_secs": down_secs,
+        }),
+        Message::BackupFailed {
+            rule,
+            error,
+            target,
+            trigger,
+        } => json!({
+            "version": 1,
+            "event": "backup.failed",
+            "rule": {"id": rule.id, "name": rule.name},
+            "error": error,
+            "target": target,
+            "trigger": trigger,
+        }),
+        Message::DeployFailed {
+            rule,
+            env,
+            stack,
+            action,
+            error,
+            revision,
+            commit,
+            by,
+        } => json!({
+            "version": 1,
+            "event": "deploy.failed",
+            "rule": {"id": rule.id, "name": rule.name},
+            "env": env,
+            "stack": stack,
+            "action": action,
+            "error": error,
+            "revision": revision,
+            "commit": commit,
+            "by": by,
+        }),
     }
 }
 
@@ -293,11 +449,13 @@ pub fn email(m: &Message, public: Option<&str>) -> (String, String, String) {
     for h in head {
         html.push_str(&format!("<p>{}</p>", esc(h)));
     }
-    html.push_str("<ul>");
-    for l in list {
-        html.push_str(&format!("<li>{}</li>", esc(l.trim_start_matches("• "))));
+    if !list.is_empty() {
+        html.push_str("<ul>");
+        for l in list {
+            html.push_str(&format!("<li>{}</li>", esc(l.trim_start_matches("• "))));
+        }
+        html.push_str("</ul>");
     }
-    html.push_str("</ul>");
     html.push_str(&format!(
         "<p style=\"color:#949494\">FleetOps rule: {}</p>",
         esc(&m.rule().name)
@@ -489,6 +647,66 @@ mod tests {
                 .count()
                 <= 4096
         );
+    }
+
+    #[test]
+    fn agent_back_online_resolves_its_pagerduty_incident() {
+        let r = RuleRef {
+            id: 3,
+            name: "ops".into(),
+        };
+        let down = pagerduty(
+            &Message::AgentOffline {
+                rule: r.clone(),
+                env: "edge".into(),
+                since: 0,
+                last_seen_at: None,
+                reason: None,
+            },
+            "k",
+            None,
+        );
+        let up = pagerduty(
+            &Message::AgentOnline {
+                rule: r,
+                env: "edge".into(),
+                down_secs: 600,
+            },
+            "k",
+            None,
+        );
+        assert_eq!(down["event_action"], "trigger");
+        assert_eq!(down["payload"]["severity"], "critical");
+        assert_eq!(up["event_action"], "resolve");
+        assert_eq!(down["dedup_key"], up["dedup_key"]);
+        assert_eq!(up["dedup_key"], "fleetops:3:agent:edge");
+    }
+
+    #[test]
+    fn deploy_failure_links_to_its_stack() {
+        let m = Message::DeployFailed {
+            rule: RuleRef {
+                id: 1,
+                name: "ops".into(),
+            },
+            env: "prod eu".into(),
+            stack: "web".into(),
+            action: "deploy".into(),
+            error: Some("pull failed".into()),
+            revision: Some(2),
+            commit: Some("0123456789abcdef".into()),
+            by: Some("git".into()),
+        };
+        let s = slack(&m, Some("https://fleet.test"));
+        assert_eq!(
+            s["blocks"][3]["elements"][0]["url"],
+            "https://fleet.test/envs/prod%20eu/stacks/web"
+        );
+        let body = s["blocks"][1]["text"]["text"].as_str().unwrap();
+        assert!(body.contains("Commit: 0123456789ab\n"), "{body}");
+        assert_eq!(generic(&m)["event"], "deploy.failed");
+        let (_, _, html) = email(&m, None);
+        assert!(!html.contains("<ul>"), "no empty list");
     }
 
     #[test]

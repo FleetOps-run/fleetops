@@ -150,7 +150,21 @@ async fn scan_tables_exist() {
     .await
     .unwrap();
     assert_eq!(n, 1, "api_tokens");
-    assert_eq!(fleetops_ee::db::migration_max(), 1_000_011);
+    for t in [
+        "ee_notify_ops_cursor",
+        "ee_notify_agent_down",
+        "ee_notify_ops_sent",
+    ] {
+        let n: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?",
+        )
+        .bind(t)
+        .fetch_one(store.pool())
+        .await
+        .unwrap();
+        assert_eq!(n, 1, "{t}");
+    }
+    assert_eq!(fleetops_ee::db::migration_max(), 1_000_012);
 }
 
 #[tokio::test]

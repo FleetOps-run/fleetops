@@ -1,7 +1,7 @@
 use fleetops_ee::notify::{
     db::{self, DeliveryStatus, NewDestination, RuleRow, SmtpRow},
     model::{
-        DestinationKind, DestinationSecrets, Message, PendingItem, PendingKind, RuleRef,
+        DestinationKind, DestinationSecrets, Message, PendingItem, PendingKind, RuleKind, RuleRef,
         SmtpSecurity,
     },
 };
@@ -31,10 +31,12 @@ fn rule(name: &str, envs: Vec<i64>, dests: Vec<i64>) -> RuleRow {
     RuleRow {
         name: name.into(),
         enabled: true,
+        kind: RuleKind::Cve,
         envs,
         min_severity: Severity::Critical,
         fixable_only: true,
         running_only: true,
+        events: vec![],
         destinations: dests,
     }
 }

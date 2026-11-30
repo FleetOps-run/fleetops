@@ -98,17 +98,73 @@ pub struct SmtpConfig {
     pub from_address: String,
 }
 
+/// What a rule is about.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum RuleKind {
+    /// New vulnerabilities from image scanning.
+    #[default]
+    Cve,
+    /// Things that broke: agents, backups, deploys.
+    Ops,
+}
+
+impl RuleKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            RuleKind::Cve => "cve",
+            RuleKind::Ops => "ops",
+        }
+    }
+
+    pub fn parse(s: &str) -> Self {
+        if s == "ops" {
+            RuleKind::Ops
+        } else {
+            RuleKind::Cve
+        }
+    }
+}
+
+/// What an operations rule sends about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum OpsEvent {
+    /// An agent has been disconnected for [`crate::notify::ops::OFFLINE_AFTER`]
+    /// (and, after that, is back).
+    AgentOffline,
+    /// A scheduled backup failed.
+    BackupFailed,
+    /// A stack deploy, rollback or git sync failed.
+    DeployFailed,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rule {
     pub id: i64,
     pub name: String,
     pub enabled: bool,
+    pub kind: RuleKind,
     /// Environment ids; empty is every environment.
     pub envs: Vec<i64>,
+    /// CVE rules only.
     pub min_severity: Severity,
     pub fixable_only: bool,
     pub running_only: bool,
+    /// Operations rules only.
+    pub events: Vec<OpsEvent>,
     pub destinations: Vec<i64>,
+}
+
+impl Rule {
+    /// Whether this rule is on and sends `ev` about environment `env`
+    /// (`None`: not about one environment, such as backups).
+    pub fn wants(&self, ev: OpsEvent, env: Option<i64>) -> bool {
+        self.enabled
+            && self.kind == RuleKind::Ops
+            && self.events.contains(&ev)
+            && env.is_none_or(|e| self.envs.is_empty() || self.envs.contains(&e))
+    }
 }
 
 /// Whether `u` is somewhere `rule` watches.
@@ -215,6 +271,51 @@ pub enum Message {
         more: u32,
         fixable_only: bool,
     },
+    AgentOffline {
+        rule: RuleRef,
+        env: String,
+        /// Unix seconds: when FleetOps first saw it disconnected.
+        since: i64,
+        last_seen_at: Option<i64>,
+        /// Why the last session ended, when known.
+        reason: Option<String>,
+    },
+    AgentOnline {
+        rule: RuleRef,
+        env: String,
+        /// How long it was offline.
+        down_secs: i64,
+    },
+    BackupFailed {
+        rule: RuleRef,
+        error: Option<String>,
+        /// Where it was going: `s3`, `local`, ...
+        target: Option<String>,
+        trigger: Option<String>,
+    },
+    DeployFailed {
+        rule: RuleRef,
+        env: String,
+        stack: String,
+        /// `deploy`, `rollback` or `git sync`.
+        action: String,
+        error: Option<String>,
+        revision: Option<i64>,
+        commit: Option<String>,
+        /// Who started it: a user name, or `git`.
+        by: Option<String>,
+    },
+}
+
+/// `90` → "1 min", `7_500` → "2 h 5 min".
+pub fn duration_words(secs: i64) -> String {
+    let m = (secs.max(0) + 30) / 60;
+    match (m / 60, m % 60) {
+        (0, 0) => "under a minute".into(),
+        (0, m) => format!("{m} min"),
+        (h, 0) => format!("{h} h"),
+        (h, m) => format!("{h} h {m} min"),
+    }
 }
 
 fn severity_word(s: Severity) -> &'static str {
@@ -230,7 +331,12 @@ fn severity_word(s: Severity) -> &'static str {
 impl Message {
     pub fn rule(&self) -> &RuleRef {
         match self {
-            Message::NewCve { rule, .. } | Message::NewImage { rule, .. } => rule,
+            Message::NewCve { rule, .. }
+            | Message::NewImage { rule, .. }
+            | Message::AgentOffline { rule, .. }
+            | Message::AgentOnline { rule, .. }
+            | Message::BackupFailed { rule, .. }
+            | Message::DeployFailed { rule, .. } => rule,
         }
     }
 
@@ -275,6 +381,22 @@ impl Message {
                     .collect();
                 let fixes = if *fixable_only { " with fixes" } else { "" };
                 format!("New image {image_ref} — {}{fixes}", counts.join(", "))
+            }
+            Message::AgentOffline { env, .. } => format!("Agent offline: {env}"),
+            Message::AgentOnline { env, down_secs, .. } => format!(
+                "Agent back online: {env} (offline {})",
+                duration_words(*down_secs)
+            ),
+            Message::BackupFailed { .. } => "Scheduled backup failed".into(),
+            Message::DeployFailed {
+                env, stack, action, ..
+            } => {
+                let what = match action.as_str() {
+                    "rollback" => "Rollback",
+                    "git sync" => "Git sync",
+                    _ => "Deploy",
+                };
+                format!("{what} failed: {stack} on {env}")
             }
         }
     }
@@ -373,6 +495,25 @@ pub fn image_link(public: &str, image_ref: &str) -> String {
     )
 }
 
+/// One path segment, percent-encoded.
+fn seg(s: &str) -> String {
+    s.bytes()
+        .map(|b| {
+            if b.is_ascii_alphanumeric() || b"-._~".contains(&b) {
+                (b as char).to_string()
+            } else {
+                format!("%{b:02X}")
+            }
+        })
+        .collect()
+}
+
+/// A page in the web UI: `segments` joined, each encoded.
+pub fn page_link(public: &str, segments: &[&str]) -> String {
+    let path: Vec<String> = segments.iter().map(|s| seg(s)).collect();
+    format!("{}/{}", public.trim_end_matches('/'), path.join("/"))
+}
+
 pub fn security_link(public: &str, envs: &[String]) -> String {
     let base = format!("{}/security", public.trim_end_matches('/'));
     if envs.is_empty() {
@@ -392,10 +533,12 @@ mod tests {
             id: 1,
             name: "Prod → on-call".into(),
             enabled: true,
+            kind: RuleKind::Cve,
             envs: vec![1],
             min_severity: Severity::Critical,
             fixable_only: true,
             running_only: true,
+            events: vec![],
             destinations: vec![1],
         }
     }

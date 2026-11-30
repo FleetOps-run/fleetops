@@ -5,6 +5,7 @@ import type {
   DestinationBody,
   DestinationKind,
   DestinationView,
+  OpsEvent,
   RuleBody,
   RuleView,
   Severity,
@@ -61,8 +62,21 @@ export const SEVERITY_LABEL: Partial<Record<Severity, string>> = {
   low: "Low and above",
 };
 
-/** "Critical · fix only · running". */
+export const EVENT_LABEL: Record<OpsEvent, string> = {
+  agent_offline: "Agent offline",
+  backup_failed: "Backup failed",
+  deploy_failed: "Deploy failed",
+};
+
+export const EVENT_HINT: Record<OpsEvent, string> = {
+  agent_offline: "Disconnected for 5 minutes, and again when it's back",
+  backup_failed: "A scheduled backup failed (any environment)",
+  deploy_failed: "A stack deploy, rollback or git sync failed",
+};
+
+/** "Critical · fix only · running", or "Agent offline · Deploy failed". */
 export function threshold(r: RuleView): string {
+  if (r.kind === "ops") return r.events.map((e) => EVENT_LABEL[e]).join(" · ");
   const sev = r.min_severity === "critical" ? "Critical" : `${SEVERITY_LABEL[r.min_severity]?.split(" ")[0]}+`;
   return [sev, r.fixable_only ? "fix only" : null, r.running_only ? "running" : null].filter(Boolean).join(" · ");
 }
