@@ -134,6 +134,25 @@ pub fn body_lines(m: &Message) -> Vec<String> {
             }
             v
         }
+        Message::ContainerFailed { items, more, .. } => {
+            let mut v: Vec<String> = items
+                .iter()
+                .map(|i| {
+                    let mut l = format!("• {} — {}", i.name, i.problem);
+                    if let Some(img) = &i.image {
+                        l.push_str(&format!(" ({img})"));
+                    }
+                    if let Some(n) = &i.node {
+                        l.push_str(&format!(" on {n}"));
+                    }
+                    l
+                })
+                .collect();
+            if *more > 0 {
+                v.push(format!("• and {more} more"));
+            }
+            v
+        }
         Message::DeployFailed {
             error,
             revision,
@@ -186,6 +205,10 @@ fn link(m: &Message, public: Option<&str>) -> Option<String> {
             page_link(p, &["admin", "envs"])
         }
         Message::BackupFailed { .. } => page_link(p, &["admin", "backup"]),
+        Message::ContainerFailed {
+            env, kube: true, ..
+        } => page_link(p, &["envs", env, "k8s", "pods"]),
+        Message::ContainerFailed { env, .. } => page_link(p, &["envs", env, "containers"]),
         Message::DeployFailed { env, stack, .. } => page_link(p, &["envs", env, "stacks", stack]),
     })
 }
@@ -199,7 +222,9 @@ fn worst(m: &Message) -> Severity {
             .max()
             .unwrap_or(Severity::Unknown),
         Message::AgentOffline { .. } => Severity::Critical,
-        Message::BackupFailed { .. } | Message::DeployFailed { .. } => Severity::High,
+        Message::BackupFailed { .. }
+        | Message::DeployFailed { .. }
+        | Message::ContainerFailed { .. } => Severity::High,
         Message::AgentOnline { .. } => Severity::Low,
     }
 }
@@ -216,6 +241,10 @@ fn dedup_key(m: &Message) -> String {
             format!("fleetops:{}:agent:{env}", rule.id)
         }
         Message::BackupFailed { rule, .. } => format!("fleetops:{}:backup", rule.id),
+        // One incident per environment while containers keep failing there.
+        Message::ContainerFailed { rule, env, .. } => {
+            format!("fleetops:{}:containers:{env}", rule.id)
+        }
         Message::DeployFailed {
             rule, env, stack, ..
         } => format!("fleetops:{}:stack:{env}/{stack}", rule.id),
@@ -395,6 +424,21 @@ pub fn generic(m: &Message) -> Value {
             "error": error,
             "target": target,
             "trigger": trigger,
+        }),
+        Message::ContainerFailed {
+            rule,
+            env,
+            kube,
+            items,
+            more,
+        } => json!({
+            "version": 1,
+            "event": "container.failed",
+            "rule": {"id": rule.id, "name": rule.name},
+            "env": env,
+            "kind": if *kube { "pod" } else { "container" },
+            "items": items,
+            "more": more,
         }),
         Message::DeployFailed {
             rule,

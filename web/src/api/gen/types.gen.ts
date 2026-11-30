@@ -1926,7 +1926,7 @@ export type NodeUpdate = NodeChange & {
 /**
  * What an operations rule sends about.
  */
-export type OpsEvent = 'agent_offline' | 'backup_failed' | 'deploy_failed';
+export type OpsEvent = 'agent_offline' | 'backup_failed' | 'deploy_failed' | 'container_failed';
 
 export type PassphraseBody = {
     passphrase: string;

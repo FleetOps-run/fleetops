@@ -66,12 +66,14 @@ export const EVENT_LABEL: Record<OpsEvent, string> = {
   agent_offline: "Agent offline",
   backup_failed: "Backup failed",
   deploy_failed: "Deploy failed",
+  container_failed: "Container failing",
 };
 
 export const EVENT_HINT: Record<OpsEvent, string> = {
   agent_offline: "Disconnected for 5 minutes, and again when it's back",
   backup_failed: "A scheduled backup failed (any environment)",
   deploy_failed: "A stack deploy, rollback or git sync failed",
+  container_failed: "Exited with an error, crash-looping or unhealthy; checked every minute",
 };
 
 /** "Critical · fix only · running", or "Agent offline · Deploy failed". */

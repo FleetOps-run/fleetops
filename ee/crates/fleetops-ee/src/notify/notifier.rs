@@ -3,8 +3,8 @@
 
 use super::db;
 use super::model::{build, Message, RuleRef};
-use super::ops;
 use super::send::{deliver, LiveTransport, Transport};
+use super::{containers, ops};
 use crate::scan::model::Severity;
 use fleetops_api::AppState;
 use fleetops_core::edition::Feature;
@@ -27,6 +27,7 @@ pub const STARTUP_GRACE: i64 = 60;
 
 pub struct Notifier {
     transport: Arc<dyn Transport>,
+    containers: containers::Watch,
     pruned_at: Mutex<i64>,
     /// The first tick: when this server started watching agents.
     started_at: Mutex<Option<i64>>,
@@ -37,6 +38,7 @@ impl Notifier {
     pub fn new(transport: Option<Arc<dyn Transport>>) -> Arc<Self> {
         Arc::new(Notifier {
             transport: transport.unwrap_or_else(|| Arc::new(LiveTransport::default())),
+            containers: containers::Watch::default(),
             pruned_at: Mutex::new(0),
             started_at: Mutex::new(None),
         })
@@ -81,7 +83,10 @@ impl Notifier {
         let rules = db::list_rules(&s.store).await?;
         ops::audit_pass(s, &rules, now).await?;
         let quiet = now - started < STARTUP_GRACE;
-        ops::agent_pass(s, &rules, now, quiet, &|e| ops::agent_connected(s, e)).await
+        ops::agent_pass(s, &rules, now, quiet, &|e| ops::agent_connected(s, e)).await?;
+        self.containers
+            .pass(s, &rules, now, &containers::LiveSource)
+            .await
     }
 
     async fn flush(&self, s: &AppState, now: i64) -> Result<()> {

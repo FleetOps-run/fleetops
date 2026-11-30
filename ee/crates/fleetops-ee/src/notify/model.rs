@@ -137,6 +137,9 @@ pub enum OpsEvent {
     BackupFailed,
     /// A stack deploy, rollback or git sync failed.
     DeployFailed,
+    /// A container exited with an error, started restarting or turned
+    /// unhealthy; a pod went into CrashLoopBackOff, OOMKilled and the like.
+    ContainerFailed,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -293,6 +296,15 @@ pub enum Message {
         target: Option<String>,
         trigger: Option<String>,
     },
+    ContainerFailed {
+        rule: RuleRef,
+        env: String,
+        /// Pods, not containers.
+        kube: bool,
+        items: Vec<ContainerLine>,
+        /// Items beyond [`LIST_MAX`].
+        more: u32,
+    },
     DeployFailed {
         rule: RuleRef,
         env: String,
@@ -305,6 +317,18 @@ pub enum Message {
         /// Who started it: a user name, or `git`.
         by: Option<String>,
     },
+}
+
+/// One failing container or pod.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ContainerLine {
+    /// A container's name, or `<namespace>/<pod>`.
+    pub name: String,
+    /// The Swarm or Kubernetes node.
+    pub node: Option<String>,
+    pub image: Option<String>,
+    /// "exited with code 1", "restarting (exit 1)", "unhealthy", "CrashLoopBackOff"...
+    pub problem: String,
 }
 
 /// `90` → "1 min", `7_500` → "2 h 5 min".
@@ -336,6 +360,7 @@ impl Message {
             | Message::AgentOffline { rule, .. }
             | Message::AgentOnline { rule, .. }
             | Message::BackupFailed { rule, .. }
+            | Message::ContainerFailed { rule, .. }
             | Message::DeployFailed { rule, .. } => rule,
         }
     }
@@ -388,6 +413,25 @@ impl Message {
                 duration_words(*down_secs)
             ),
             Message::BackupFailed { .. } => "Scheduled backup failed".into(),
+            Message::ContainerFailed {
+                env,
+                kube,
+                items,
+                more,
+                ..
+            } => match (items.as_slice(), more) {
+                ([one], 0) => format!(
+                    "{} failing on {env}: {} — {}",
+                    if *kube { "Pod" } else { "Container" },
+                    one.name,
+                    one.problem
+                ),
+                _ => format!(
+                    "{} {} failing on {env}",
+                    items.len() as u32 + more,
+                    if *kube { "pods" } else { "containers" }
+                ),
+            },
             Message::DeployFailed {
                 env, stack, action, ..
             } => {

@@ -137,7 +137,8 @@ pub async fn audit_pass(s: &AppState, rules: &[Rule], now: i64) -> Result<()> {
                     }
                 }
                 let m = (a.message)(rref(rule));
-                db::enqueue_ops(&s.store, rule, a.repeat_key.as_deref(), &m, now).await?;
+                let keys: Vec<String> = a.repeat_key.iter().cloned().collect();
+                db::enqueue_ops(&s.store, rule, &keys, &m, now).await?;
             }
         }
         cursor = last;
@@ -229,7 +230,7 @@ pub async fn agent_pass(
                             env: env.name.clone(),
                             down_secs: now - d.down_since,
                         };
-                        db::enqueue_ops(&s.store, rule, None, &m, now).await?;
+                        db::enqueue_ops(&s.store, rule, &[], &m, now).await?;
                     }
                 }
                 db::clear_agent_down(&s.store, env.id).await?;
@@ -268,7 +269,7 @@ pub async fn agent_pass(
                 last_seen_at,
                 reason: reason.clone(),
             };
-            db::enqueue_ops(&s.store, rule, None, &m, now).await?;
+            db::enqueue_ops(&s.store, rule, &[], &m, now).await?;
         }
         // Marked even with no rule that wants it, so a rule made later
         // doesn't get an old outage.

@@ -72,7 +72,7 @@ async fn docker_host(env_id: i64, node: &str, d: &dyn DockerOps) -> Result<Vec<I
     Ok(docker_uses(env_id, node, &inspected, &containers))
 }
 
-fn is_scanner(c: &ContainerSummary) -> bool {
+pub fn is_scanner(c: &ContainerSummary) -> bool {
     c.labels.contains_key(SCAN_LABEL)
         || c.name.trim_start_matches('/').starts_with(SCAN_NAME_PREFIX)
 }

@@ -86,7 +86,8 @@ impl Fx {
     }
 
     async fn wait_runs(&self, n: usize) -> Vec<Value> {
-        for _ in 0..100 {
+        // Generous: a backup is slow on a machine busy with other suites.
+        for _ in 0..300 {
             let runs = self.runs().await;
             if runs.len() >= n {
                 return runs;

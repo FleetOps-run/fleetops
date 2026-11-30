@@ -952,12 +952,12 @@ pub async fn ops_sent_since(store: &Store, rule: i64, key: &str, since: i64) -> 
     Ok(at.is_some_and(|t| t > since))
 }
 
-/// Queues `m` for each of `rule`'s destinations and, with `key`, records
-/// that the rule sent about it now.
+/// Queues `m` for each of `rule`'s destinations and records that the rule
+/// sent about each of `keys` now.
 pub async fn enqueue_ops(
     store: &Store,
     rule: &Rule,
-    key: Option<&str>,
+    keys: &[String],
     m: &Message,
     now: i64,
 ) -> Result<()> {
@@ -978,7 +978,7 @@ pub async fn enqueue_ops(
         .await
         .map_err(db_err)?;
     }
-    if let Some(k) = key {
+    for k in keys {
         sqlx::query(
             "INSERT INTO ee_notify_ops_sent (rule_id, key, sent_at) VALUES (?, ?, ?)
              ON CONFLICT (rule_id, key) DO UPDATE SET sent_at = excluded.sent_at",

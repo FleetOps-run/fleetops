@@ -68,6 +68,7 @@ describe("notifications page", () => {
     expect(within(d).queryByLabelText("Minimum severity")).toBeNull();
     await userEvent.click(within(d).getByRole("checkbox", { name: /Backup failed/ }));
     await userEvent.click(within(d).getByRole("checkbox", { name: /Deploy failed/ }));
+    await userEvent.click(within(d).getByRole("checkbox", { name: /Container failing/ }));
     await userEvent.click(within(d).getByRole("checkbox", { name: "on-call" }));
     await userEvent.click(within(d).getByRole("button", { name: "Add" }));
     await waitFor(() =>
@@ -90,7 +91,7 @@ describe("notifications page", () => {
     await userEvent.type(within(d).getByLabelText("Name"), "ops");
     await userEvent.selectOptions(within(d).getByLabelText("Alert on"), "ops");
     await userEvent.click(within(d).getByRole("checkbox", { name: "on-call" }));
-    for (const ev of [/Agent offline/, /Backup failed/, /Deploy failed/]) await userEvent.click(within(d).getByRole("checkbox", { name: ev }));
+    for (const ev of [/Agent offline/, /Backup failed/, /Deploy failed/, /Container failing/]) await userEvent.click(within(d).getByRole("checkbox", { name: ev }));
     expect(within(d).getByRole("button", { name: "Add" })).toBeDisabled();
   });
 

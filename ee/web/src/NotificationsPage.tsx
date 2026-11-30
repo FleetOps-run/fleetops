@@ -129,7 +129,7 @@ function RuleDialog({ rule, destinations, onClose }: { rule?: RuleView; destinat
   const [fix, setFix] = useState(rule?.fixable_only ?? true);
   const [running, setRunning] = useState(rule?.running_only ?? true);
   const [kind, setKind] = useState<RuleKind>(rule?.kind ?? "cve");
-  const [events, setEvents] = useState<OpsEvent[]>(rule?.events ?? ["agent_offline", "backup_failed", "deploy_failed"]);
+  const [events, setEvents] = useState<OpsEvent[]>(rule?.events ?? ["agent_offline", "backup_failed", "deploy_failed", "container_failed"]);
   const [dests, setDests] = useState<number[]>(rule?.destinations ?? []);
   const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
   const ops = kind === "ops";
