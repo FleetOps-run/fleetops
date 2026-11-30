@@ -71,18 +71,31 @@ pub fn allowed(path: &str) -> bool {
 pub struct KubeProxy {
     up: KubeUpstream,
     client: Client<HttpsConnector<HttpConnector>, Body>,
-    token: RwLock<String>,
+    /// `Bearer <token>`, checked to be a valid header value when read.
+    token: RwLock<header::HeaderValue>,
 }
 
-fn read_token(path: &Path) -> io::Result<String> {
-    let t = std::fs::read_to_string(path)?.trim().to_string();
-    if t.is_empty() {
+/// The token file as an `Authorization` value. A token that can't be a
+/// header value (a corrupt file) is an error here, never a panic later.
+fn read_token(path: &Path) -> io::Result<header::HeaderValue> {
+    bearer(std::fs::read_to_string(path)?.trim())
+}
+
+fn bearer(token: &str) -> io::Result<header::HeaderValue> {
+    if token.is_empty() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
             "token file is empty",
         ));
     }
-    Ok(t)
+    let mut v = header::HeaderValue::from_str(&format!("Bearer {token}")).map_err(|_| {
+        io::Error::new(
+            io::ErrorKind::InvalidData,
+            "token file holds characters a header can't carry",
+        )
+    })?;
+    v.set_sensitive(true);
+    Ok(v)
 }
 
 fn reply(status: StatusCode, message: &str) -> Response<Body> {
@@ -165,7 +178,7 @@ impl KubeProxy {
         let mut b = Request::builder()
             .method(method)
             .uri(uri)
-            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .header(header::AUTHORIZATION, token)
             .header(header::ACCEPT, "application/json");
         if let Some(ct) = content_type {
             b = b.header(header::CONTENT_TYPE, ct);
@@ -224,12 +237,7 @@ impl KubeProxy {
         let headers = req.headers_mut();
         headers.remove(header::HOST);
         headers.remove(header::AUTHORIZATION);
-        headers.insert(
-            header::AUTHORIZATION,
-            format!("Bearer {token}")
-                .parse()
-                .expect("token is a header value"),
-        );
+        headers.insert(header::AUTHORIZATION, token);
         let client_upgrade = req
             .headers()
             .contains_key(header::UPGRADE)
@@ -267,7 +275,17 @@ impl KubeProxy {
 
 #[cfg(test)]
 mod tests {
-    use super::allowed;
+    use super::{allowed, bearer};
+
+    #[test]
+    fn a_corrupt_token_is_an_error_not_a_panic() {
+        let v = bearer("eyJhbGciOi.abc-_x").unwrap();
+        assert_eq!(v.to_str().unwrap(), "Bearer eyJhbGciOi.abc-_x");
+        assert!(v.is_sensitive());
+        assert!(bearer("").is_err());
+        assert!(bearer("abc\ndef").is_err());
+        assert!(bearer("abc\u{1}def").is_err());
+    }
 
     #[test]
     fn only_kubernetes_api_paths_are_forwarded() {
