@@ -44,6 +44,11 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
             agent_ca_pem: tls::generated_cert_pem(&config)?,
             in_cluster_url: fleetops_kube::env::in_cluster_url(),
             update_check: config.update_check,
+            metrics_token: config
+                .metrics_token
+                .clone()
+                .map(|t| t.trim().to_string())
+                .filter(|t| !t.is_empty()),
             ..ApiConfig::default()
         },
     )
@@ -97,7 +102,8 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
             .with_custom_roles(ee.roles)
             .with_external_auth(ee.external_auth)
             .with_token_auth(ee.token_auth)
-            .with_backup_hooks(ee.backup_hooks);
+            .with_backup_hooks(ee.backup_hooks)
+            .with_metrics_extra(ee.metrics);
         tokio::spawn(fleetops_ee::backup::schedule::run(
             state.clone(),
             ee.backup_runner,

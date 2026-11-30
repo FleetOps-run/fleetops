@@ -80,6 +80,7 @@ impl Shared {
 }
 
 pub async fn run(s: AppState, cu: CurrentUser, token_hash: String, socket: WebSocket) {
+    let _open = s.metrics.websocket();
     let (mut sink, mut incoming) = socket.split();
     let ready = Arc::new(Notify::new());
     let shared = Arc::new(Shared {

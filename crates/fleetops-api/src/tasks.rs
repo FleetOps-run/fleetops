@@ -201,6 +201,16 @@ impl TaskManager {
         Ok(task)
     }
 
+    /// Tasks running now.
+    pub fn running(&self) -> usize {
+        self.tasks
+            .lock()
+            .unwrap()
+            .values()
+            .filter(|t| t.info().status == TaskStatus::Running)
+            .count()
+    }
+
     pub fn get(&self, id: &str) -> Option<Arc<Task>> {
         self.tasks.lock().unwrap().get(id).cloned()
     }

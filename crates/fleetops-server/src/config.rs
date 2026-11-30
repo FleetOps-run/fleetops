@@ -71,6 +71,10 @@ pub struct Config {
         value_parser = clap::builder::BoolishValueParser::new()
     )]
     pub update_check: bool,
+    /// Serve Prometheus metrics at `/metrics` to scrapers that send this
+    /// bearer token. Unset, `/metrics` is not served.
+    #[arg(long, env = "FLEETOPS_METRICS_TOKEN", hide_env_values = true)]
+    pub metrics_token: Option<String>,
 }
 
 #[cfg(test)]

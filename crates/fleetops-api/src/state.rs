@@ -76,6 +76,9 @@ pub struct ApiConfig {
     /// Whether the server asks GitHub for the newest release
     /// (`--update-check`); off here so tests never poll.
     pub update_check: bool,
+    /// The bearer token `GET /metrics` asks for (`FLEETOPS_METRICS_TOKEN`);
+    /// `None` doesn't serve it.
+    pub metrics_token: Option<String>,
 }
 
 impl Default for ApiConfig {
@@ -102,6 +105,7 @@ impl Default for ApiConfig {
             forward_recheck: Duration::from_secs(60),
             forward_ping: Duration::from_secs(25),
             update_check: false,
+            metrics_token: None,
         }
     }
 }
@@ -139,6 +143,10 @@ pub struct AppState {
     pub token_auth: Arc<dyn crate::auth::bearer::TokenAuth>,
     /// Enterprise sealed columns and migrations for backups; none in Community.
     pub backup_hooks: Arc<dyn crate::backup::BackupHooks>,
+    /// What the server counts for `GET /metrics`.
+    pub metrics: Arc<crate::metrics::Metrics>,
+    /// What Enterprise adds to a metrics scrape.
+    pub metrics_extra: Arc<dyn crate::metrics::MetricsExtra>,
     /// Starts the server again after a restore is left pending.
     pub restart: Arc<dyn crate::backup::Restart>,
     /// Uploaded backups waiting for their restore.
@@ -179,6 +187,8 @@ impl AppState {
             external_auth: Arc::new(crate::external::NoExternalAuth),
             token_auth: Arc::new(crate::auth::bearer::NoTokenAuth),
             backup_hooks: Arc::new(crate::backup::NoBackupHooks),
+            metrics: Arc::default(),
+            metrics_extra: Arc::new(crate::metrics::NoMetricsExtra),
             restart: Arc::new(crate::backup::NoRestart),
             staged: Arc::default(),
             stack_locks: Arc::default(),
@@ -224,6 +234,11 @@ impl AppState {
 
     pub fn with_backup_hooks(mut self, h: Arc<dyn crate::backup::BackupHooks>) -> Self {
         self.backup_hooks = h;
+        self
+    }
+
+    pub fn with_metrics_extra(mut self, m: Arc<dyn crate::metrics::MetricsExtra>) -> Self {
+        self.metrics_extra = m;
         self
     }
 

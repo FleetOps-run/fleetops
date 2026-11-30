@@ -12,6 +12,7 @@ pub mod external;
 pub mod extract;
 pub mod forward;
 mod headers;
+pub mod metrics;
 pub mod openapi;
 mod request_id;
 mod routes;
@@ -58,11 +59,23 @@ fn build(
     doc: Option<String>,
 ) -> Router {
     let hsts = state.config.hsts;
-    let mut api = api.with_state(state).split_for_parts().0;
+    let metrics_state = state.clone();
+    let mut api = api
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            metrics::track,
+        ))
+        .with_state(state)
+        .split_for_parts()
+        .0;
     if let Some(doc) = doc {
         api = api.layer(axum::Extension(openapi::Served(Arc::from(doc))));
     }
     Router::new()
+        .route(
+            "/metrics",
+            axum::routing::get(metrics::serve).with_state(metrics_state),
+        )
         .nest(openapi::API_BASE, api)
         .merge(static_files)
         .layer(from_fn(move |req, next| {
