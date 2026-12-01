@@ -4,6 +4,35 @@ entries:
   - annotations:
       artifacthub.io/license: Apache-2.0
     apiVersion: v2
+    appVersion: 1.9.0
+    created: "2026-12-01T02:29:49.540451503Z"
+    description: FleetOps, a fast live web UI for Docker hosts, Docker Swarms and
+      Kubernetes clusters, as a single server with its SQLite database on a persistent
+      volume.
+    digest: c0baebbd7a2732f6fe1c9f9449f264f9e49c5f270aee59535f902e3ff74de248
+    home: https://fleetops.run
+    icon: https://raw.githubusercontent.com/FleetOps-run/fleetops/main/web/public/favicon.svg
+    keywords:
+    - docker
+    - kubernetes
+    - swarm
+    - containers
+    - dashboard
+    - portainer-alternative
+    kubeVersion: '>=1.25.0-0'
+    maintainers:
+    - name: Pravin Banjade
+      url: https://github.com/pravinbanjade
+    name: fleetops
+    sources:
+    - https://github.com/FleetOps-run/fleetops
+    type: application
+    urls:
+    - https://github.com/FleetOps-run/fleetops/releases/download/v1.9.0/fleetops-1.9.0.tgz
+    version: 1.9.0
+  - annotations:
+      artifacthub.io/license: Apache-2.0
+    apiVersion: v2
     appVersion: 1.8.1
     created: "2026-11-30T21:07:43.968671419Z"
     description: FleetOps, a fast live web UI for Docker hosts, Docker Swarms and
@@ -262,4 +291,4 @@ entries:
     urls:
     - https://github.com/FleetOps-run/fleetops/releases/download/v1.3.0/fleetops-1.3.0.tgz
     version: 1.3.0
-generated: "2026-11-30T21:09:35.542938354Z"
+generated: "2026-12-01T02:29:49.538605734Z"
