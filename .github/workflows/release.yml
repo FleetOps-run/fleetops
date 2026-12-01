@@ -32,8 +32,13 @@ on:
 permissions:
   contents: read
 
+# Tag pushes run one at a time, in push order, so the last tag pushed
+# moves the floating image tags last and the gh-pages index pushes never
+# collide. (GitHub keeps one pending run per group: a third tag pushed while
+# one release runs and another waits replaces the waiting one, which then
+# needs a re-run.) Hand-run CLI rebuilds don't wait on them.
 concurrency:
-  group: release-${{ github.ref }}
+  group: ${{ github.event_name == 'push' && 'release' || format('release-{0}', github.ref) }}
   cancel-in-progress: false
 
 env:
@@ -70,6 +75,23 @@ jobs:
           [ "$pinned" = "$version" ] || { echo "deploy/helmfile/helmfile.yaml version $pinned, Cargo.toml $version" >&2; exit 1; }
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
+      # latest and major.minor move only for the newest release (of its
+      # minor line), so re-running an older release never moves them back.
+      - name: Decide the floating image tags
+        id: floating
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          tags=$(git ls-remote --tags --refs origin 'v*' | sed 's#.*refs/tags/v##' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' || true)
+          all=$(printf '%s\n%s\n' "$tags" "$VERSION" | grep . | sort -uV)
+          newest=$(echo "$all" | tail -1)
+          newest_minor=$(echo "$all" | grep -F "${VERSION%.*}." | grep -E "^${VERSION%.*}\.[0-9]+$" | tail -1)
+          latest=false; [ "$newest" = "$VERSION" ] && latest=true
+          minor=false; [ "$newest_minor" = "$VERSION" ] && minor=true
+          echo "latest=$latest" >> "$GITHUB_OUTPUT"
+          echo "minor=$minor" >> "$GITHUB_OUTPUT"
+          echo "latest: $latest (newest $newest); ${VERSION%.*}: $minor (newest $newest_minor)"
+
       - uses: ./.github/actions/setup
         with:
           rust: "false"
@@ -97,20 +119,24 @@ jobs:
             ${{ env.GHCR }}/fleetops
             ${{ env.EE_IMAGE }}
             ${{ env.GHCR }}/fleetops-ee
+          # Off so a tag push doesn't add latest itself; see above.
+          flavor: latest=false
           tags: |
             type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest
+            type=semver,pattern={{major}}.{{minor}},enable=${{ steps.floating.outputs.minor }}
+            type=raw,value=latest,enable=${{ steps.floating.outputs.latest }}
       - id: meta-agent
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: |
             ${{ env.AGENT_IMAGE }}
             ${{ env.GHCR }}/fleetops-agent
+          # Off so a tag push doesn't add latest itself; see above.
+          flavor: latest=false
           tags: |
             type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest
+            type=semver,pattern={{major}}.{{minor}},enable=${{ steps.floating.outputs.minor }}
+            type=raw,value=latest,enable=${{ steps.floating.outputs.latest }}
 
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
