@@ -122,8 +122,8 @@ describe("terminal tab", () => {
     expect(screen.queryByText("This session is recorded.")).toBeNull();
     expect(FakeTerminal.latest().written).toBe("$ ");
 
-    await userEvent.click(screen.getByRole("button", { name: "Disconnect" }));
-    await userEvent.click(screen.getByRole("button", { name: "Connect again" }));
+    act(() => sock.receive({ sub, type: "end", reason: "exited", exit_code: 0 }));
+    await userEvent.click(await screen.findByRole("button", { name: "Connect again" }));
     const second = await execSub(sock, sub);
     act(() => sock.receive({ sub: second.sub, type: "data", data: { recorded: true } }));
     expect(await screen.findByText("This session is recorded.")).toBeInTheDocument();

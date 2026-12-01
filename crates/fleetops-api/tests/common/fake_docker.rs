@@ -778,7 +778,7 @@ impl StreamOps for FakeDocker {
     }
 
     /// Echoes input back as `echo:<input>`; `exit\n` ends the session with
-    /// code 0. The command `flood` streams output forever, lazily.
+    /// code 0. The commands `flood` and `spew` stream output forever, lazily.
     async fn exec_start(&self, id: &str, opts: &ExecOptions) -> Result<ExecSession> {
         self.container(id)
             .ok_or_else(|| not_found("container", id))?;
@@ -789,9 +789,15 @@ impl StreamOps for FakeDocker {
         };
         self.call(format!("exec {id} {}", opts.command().join(" ")));
         let (input, mut input_rx) = mpsc::channel::<Vec<u8>>(64);
-        if opts.cmd.as_deref() == Some(&["flood".to_string()][..]) {
-            let output = stream::repeat_with(|| {
-                FLOOD_CHUNKS.fetch_add(1, Ordering::SeqCst);
+        let cmd = opts.cmd.as_deref().unwrap_or_default();
+        if cmd == ["flood"] || cmd == ["spew"] {
+            // `spew` is `flood` without counting, for tests that must not
+            // disturb the slow-client tests reading FLOOD_CHUNKS.
+            let counted = cmd == ["flood"];
+            let output = stream::repeat_with(move || {
+                if counted {
+                    FLOOD_CHUNKS.fetch_add(1, Ordering::SeqCst);
+                }
                 Ok(vec![b'x'; FLOOD_CHUNK])
             });
             return Ok(ExecSession {

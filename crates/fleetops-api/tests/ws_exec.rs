@@ -295,7 +295,7 @@ mod recording {
         let admin = t.with_local().await;
         t.fake.add(summary("c1", "web", "running", None));
         let mut ws = Ws::open(t.serve().await, &admin).await;
-        ws.send(ws_sub(1, "exec", Some("c1"), json!({"cmd": ["flood"]})))
+        ws.send(ws_sub(1, "exec", Some("c1"), json!({"cmd": ["spew"]})))
             .await;
         assert_eq!(
             recorded_frame(ws.frame().await.unwrap())["data"]["recorded"],

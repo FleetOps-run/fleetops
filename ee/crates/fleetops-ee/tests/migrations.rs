@@ -164,7 +164,7 @@ async fn scan_tables_exist() {
         .unwrap();
         assert_eq!(n, 1, "{t}");
     }
-    assert_eq!(fleetops_ee::db::migration_max(), 1_000_012);
+    assert_eq!(fleetops_ee::db::migration_max(), 1_000_013);
 }
 
 #[tokio::test]

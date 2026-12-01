@@ -19,7 +19,17 @@ async fn licensed(config: ApiConfig) -> Ee {
         .install(&admin, &license(&k, i64::MAX / 2, None, &[]))
         .await;
     assert!(r.status.is_success(), "{}", r.text);
+    // Audit rows reference the session's environment (id 1).
+    assert_eq!(env_row(&ee.store).await, 1);
     ee
+}
+
+/// The environment row audit entries point at; the registry is not needed.
+async fn env_row(s: &Store) -> i64 {
+    s.create_environment("e1", "docker-local", "unix:///stub.sock", 0)
+        .await
+        .unwrap()
+        .id
 }
 
 async fn start_row(s: &Store) -> i64 {
@@ -191,7 +201,11 @@ async fn dropped_bytes_mark_gap() {
         Settings::default(),
         FLUSH,
     ));
+    // Let the writer empty the one slot before each send, so they fit.
+    let drain = || tokio::time::sleep(Duration::from_millis(100));
+    drain().await;
     h.output(b"four\n");
+    drain().await;
     h.end(Some(0));
     task.await.unwrap();
     let end = end_row(&ee.store).await;
@@ -269,6 +283,7 @@ async fn transcript_cap_writes_capped_row() {
 #[tokio::test]
 async fn unlicensed_start_returns_none() {
     let ee = ee_app(&key(), None).await;
+    env_row(&ee.store).await;
     let audit_id = start_row(&ee.store).await;
     let h = EeRecorder::new(FLUSH)
         .start(

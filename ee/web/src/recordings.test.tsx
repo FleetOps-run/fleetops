@@ -104,7 +104,7 @@ describe("session replay", () => {
     });
     renderApp("/admin/audit");
     const table = await screen.findByRole("table", { name: "Audit log" });
-    await userEvent.click(within(table).getByText("container.exec"));
+    await userEvent.click(await within(table).findByText("container.exec"));
     const link = await screen.findByRole("link", { name: "Replay session" });
     expect(link).toHaveAttribute("href", "/admin/recordings/7");
   });
@@ -118,7 +118,7 @@ describe("session replay", () => {
     });
     renderApp("/admin/audit");
     const table = await screen.findByRole("table", { name: "Audit log" });
-    await userEvent.click(within(table).getByText("container.exec"));
+    await userEvent.click(await within(table).findByText("container.exec"));
     await waitFor(() => expect(calls.some((c) => c.path === `${BASE}?audit_id=3`)).toBe(true));
     expect(screen.queryByRole("link", { name: "Replay session" })).toBeNull();
   });
