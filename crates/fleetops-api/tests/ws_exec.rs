@@ -25,6 +25,7 @@ async fn exec_streams_binary_io_with_resize_and_is_audited() {
         }
         other => panic!("expected binary, got {other:?}"),
     };
+    assert_eq!(ws.json().await["data"], json!({"recorded": false}));
     assert_eq!(expect_bin(ws.frame().await.unwrap()), "$ ");
     let mut frame = 4u32.to_be_bytes().to_vec();
     frame.extend(b"ls\n");
@@ -144,4 +145,178 @@ async fn other_connections_keep_flowing_while_one_is_slow() {
     });
     assert_eq!(fast.until(|v| is(v, 1, "data")).await["data"]["id"], "c1");
     emitter.abort();
+}
+
+mod recording {
+    use super::common::fake_docker::summary;
+    use super::common::*;
+    use async_trait::async_trait;
+    use fleetops_api::recording::{RecEvent, RecordingHandle, SessionRecorder, SessionStart};
+    use fleetops_api::AppState;
+    use serde_json::json;
+    use std::sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc, Mutex,
+    };
+    use std::time::Instant;
+    use tokio::sync::mpsc;
+
+    /// Hands out real handles and keeps what it was given.
+    struct FakeRecorder {
+        capacity: usize,
+        starts: Mutex<Vec<SessionStart>>,
+        rx: Mutex<Option<mpsc::Receiver<(Instant, RecEvent)>>>,
+        dropped: Mutex<Option<Arc<AtomicU64>>>,
+    }
+
+    impl FakeRecorder {
+        fn new(capacity: usize) -> Arc<Self> {
+            Arc::new(FakeRecorder {
+                capacity,
+                starts: Mutex::default(),
+                rx: Mutex::default(),
+                dropped: Mutex::default(),
+            })
+        }
+    }
+
+    #[async_trait]
+    impl SessionRecorder for FakeRecorder {
+        async fn start(&self, _: &AppState, start: SessionStart) -> Option<RecordingHandle> {
+            let (h, rx, dropped) = RecordingHandle::new(self.capacity);
+            self.starts.lock().unwrap().push(start);
+            *self.rx.lock().unwrap() = Some(rx);
+            *self.dropped.lock().unwrap() = Some(dropped);
+            Some(h)
+        }
+    }
+
+    fn recorded_frame(m: WsMessage) -> serde_json::Value {
+        match m {
+            WsMessage::Text(t) => serde_json::from_str(&t).unwrap(),
+            other => panic!("expected the recorded frame first, got {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn exec_reports_recorded_false_without_recorder() {
+        let t = app().await;
+        let admin = t.with_local().await;
+        t.fake.add(summary("c1", "web", "running", None));
+        let mut ws = Ws::open(t.serve().await, &admin).await;
+        ws.send(ws_sub(
+            2,
+            "exec",
+            Some("c1"),
+            json!({"cols": 80, "rows": 24}),
+        ))
+        .await;
+        let f = recorded_frame(ws.frame().await.unwrap());
+        assert_eq!(
+            f,
+            json!({"sub": 2, "type": "data", "data": {"recorded": false}})
+        );
+    }
+
+    #[tokio::test]
+    async fn exec_copies_output_resize_and_end_to_recorder() {
+        let r = FakeRecorder::new(fleetops_api::recording::CHANNEL);
+        let t = app_with_recorder(r.clone()).await;
+        let admin = t.with_local().await;
+        t.fake.add(summary("c1", "web", "running", None));
+        let mut ws = Ws::open(t.serve().await, &admin).await;
+        ws.send(ws_sub(
+            3,
+            "exec",
+            Some("c1"),
+            json!({"cols": 80, "rows": 24}),
+        ))
+        .await;
+        assert_eq!(
+            recorded_frame(ws.frame().await.unwrap())["data"]["recorded"],
+            true
+        );
+        ws.frame().await.unwrap(); // "$ "
+        ws.send(json!({"op": "resize", "sub": 3, "cols": 120, "rows": 40}))
+            .await;
+        ws.send(json!({"op": "input", "sub": 3, "data": "ls\n"}))
+            .await;
+        ws.frame().await.unwrap(); // "echo:ls\n"
+        ws.send(json!({"op": "input", "sub": 3, "data": "exit\n"}))
+            .await;
+        ws.until(|v| is(v, 3, "end")).await;
+
+        let mut rx = r.rx.lock().unwrap().take().unwrap();
+        let mut out = Vec::new();
+        let mut resized = false;
+        let mut end = None;
+        while let Some((_, ev)) = rx.recv().await {
+            match ev {
+                RecEvent::Output(b) => out.extend_from_slice(&b),
+                RecEvent::Resize { cols, rows } => {
+                    assert_eq!((cols, rows), (120, 40));
+                    resized = true;
+                }
+                RecEvent::End { exit_code } => {
+                    end = Some(exit_code);
+                    break;
+                }
+            }
+        }
+        assert_eq!(String::from_utf8(out).unwrap(), "$ echo:ls\n");
+        assert!(resized, "resize reached the recorder");
+        assert_eq!(end, Some(Some(0)));
+
+        let audit = t
+            .send(req("GET", "/api/v1/audit", None, Some(&admin)))
+            .await;
+        let exec_id = audit
+            .json
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["action"] == "container.exec")
+            .unwrap()["id"]
+            .as_i64()
+            .unwrap();
+        let starts = r.starts.lock().unwrap();
+        assert_eq!(starts.len(), 1);
+        assert_eq!(starts[0].audit_id, exec_id);
+        assert_eq!(starts[0].target_type, "container");
+        assert_eq!(starts[0].target_id, "c1");
+        assert_eq!((starts[0].cols, starts[0].rows), (80, 24));
+    }
+
+    #[tokio::test]
+    async fn exec_output_unaffected_when_recorder_channel_full() {
+        use super::common::fake_docker::FLOOD_CHUNK;
+        let r = FakeRecorder::new(4);
+        let t = app_with_recorder(r.clone()).await;
+        let admin = t.with_local().await;
+        t.fake.add(summary("c1", "web", "running", None));
+        let mut ws = Ws::open(t.serve().await, &admin).await;
+        ws.send(ws_sub(1, "exec", Some("c1"), json!({"cmd": ["flood"]})))
+            .await;
+        assert_eq!(
+            recorded_frame(ws.frame().await.unwrap())["data"]["recorded"],
+            true
+        );
+        let mut got = 0usize;
+        while got < 2 << 20 {
+            match ws.frame().await.unwrap() {
+                WsMessage::Binary(b) => {
+                    assert!(b[4..].iter().all(|&c| c == b'x'));
+                    got += b.len() - 4;
+                }
+                other => panic!("unexpected {other:?}"),
+            }
+        }
+        assert!(got >= 2 << 20);
+        assert_eq!(got % FLOOD_CHUNK, 0, "whole chunks, none lost");
+        let dropped = r.dropped.lock().unwrap().clone().unwrap();
+        assert!(
+            dropped.load(Ordering::SeqCst) > 0,
+            "full channel counted as dropped"
+        );
+    }
 }

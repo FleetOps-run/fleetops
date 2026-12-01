@@ -70,7 +70,8 @@ pub enum ClientMsg {
 pub enum ServerMsg {
     /// A payload for subscription `sub`: a `DockerEvent`, a `StatsSample`,
     /// an array of `LogLine`s, a task progress message, or a `WatchEvent`
-    /// (kube-watch).
+    /// (kube-watch). An `exec` subscription's first frame is
+    /// `{"recorded": bool}`: whether the session is being recorded.
     Data { sub: u32, data: Value },
     /// The logs queue overflowed and `dropped` lines were skipped.
     Gap { sub: u32, dropped: u64 },

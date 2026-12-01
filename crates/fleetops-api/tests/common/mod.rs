@@ -611,3 +611,23 @@ impl fleetops_kube::helm::render::ChartRenderer for FakeRenderer {
         false
     }
 }
+
+/// An app whose session recorder is `r` instead of Community's no-op.
+pub async fn app_with_recorder(r: Arc<dyn fleetops_api::recording::SessionRecorder>) -> TestApp {
+    let store = Store::in_memory().await.unwrap();
+    let fake = FakeDocker::new();
+    let state = AppState::new(
+        store.clone(),
+        ApiConfig::default(),
+        Arc::new(FakeFactory(fake.clone())),
+    )
+    .with_agents(fake.agents.clone())
+    .with_session_recorder(r);
+    let router = fleetops_api::app(state.clone(), Router::new());
+    TestApp {
+        router,
+        store,
+        state,
+        fake,
+    }
+}

@@ -14,6 +14,7 @@ pub mod forward;
 mod headers;
 pub mod metrics;
 pub mod openapi;
+pub mod recording;
 mod request_id;
 mod routes;
 pub mod stacks;

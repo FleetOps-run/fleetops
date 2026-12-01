@@ -41,6 +41,8 @@ pub(super) enum Resize {
 pub(super) struct ExecCtl {
     pub input: mpsc::Sender<Vec<u8>>,
     pub resize: Resize,
+    /// Copies resizes into the session's recording.
+    pub recording: Option<crate::recording::RecordingHandle>,
 }
 
 /// A live subscription. Dropping it (unsub, or the connection closing)
@@ -340,9 +342,14 @@ async fn handle(s: &AppState, cu: &CurrentUser, shared: &Arc<Shared>, msg: Clien
                 Kube(mpsc::Sender<(u16, u16)>),
             }
             let target = shared.subs.lock().unwrap().get(&sub).and_then(|s| {
-                s.exec.as_ref().map(|c| match &c.resize {
-                    Resize::Docker { ops, exec_id } => Do::Docker(ops.clone(), exec_id.clone()),
-                    Resize::Kube(tx) => Do::Kube(tx.clone()),
+                s.exec.as_ref().map(|c| {
+                    if let Some(r) = &c.recording {
+                        r.resize(cols, rows);
+                    }
+                    match &c.resize {
+                        Resize::Docker { ops, exec_id } => Do::Docker(ops.clone(), exec_id.clone()),
+                        Resize::Kube(tx) => Do::Kube(tx.clone()),
+                    }
                 })
             });
             match target {

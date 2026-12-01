@@ -76,6 +76,8 @@ async fn kube_exec_carries_input_resize_output_and_the_exit_code() {
         .await;
     assert_eq!(h.resize.recv().await.unwrap(), (100, 40));
     h.output.send(Ok(b"bin etc".to_vec())).await.unwrap();
+    let rec = ws.json().await;
+    assert_eq!(rec["data"], json!({"recorded": false}), "{rec}");
     match ws.frame().await.unwrap() {
         WsMessage::Binary(b) => {
             assert_eq!(&b[..4], &7u32.to_be_bytes());

@@ -573,10 +573,14 @@ pub(super) async fn exec(
     let session = ops.exec_start(&id, &o).await;
     // Only the error text crosses the await: the session is not Sync.
     let failure = session.as_ref().err().map(|e| e.to_string());
-    audit_exec(s, cu, env.id(), &id, &o, failure).await;
+    let audit_id = audit_exec(s, cu, env.id(), &id, &o, failure).await;
     let session = session?;
+    let rec = start_recording(s, cu, env.id(), audit_id, "container", &id, &o).await;
     let q = c.queue(Policy::Block);
+    q.push_wait(protocol::data(sub, json!({ "recorded": rec.is_some() })))
+        .await;
     let qq = q.clone();
+    let task_rec = rec.clone();
     let mut output = session.output;
     let exec_id = session.exec_id.clone();
     let task_ops = ops.clone();
@@ -588,6 +592,9 @@ pub(super) async fn exec(
             if !qq.push_wait(Out::Binary(encode_binary(sub, &bytes))).await {
                 return;
             }
+            if let Some(r) = &task_rec {
+                r.output(&bytes);
+            }
         }
         let mut code = None;
         for _ in 0..20 {
@@ -596,6 +603,9 @@ pub(super) async fn exec(
                 break;
             }
             tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        if let Some(r) = &task_rec {
+            r.end(code);
         }
         qq.finish(protocol::end(sub, "exited", json!({ "exit_code": code })));
     });
@@ -609,6 +619,7 @@ pub(super) async fn exec(
                 ops,
                 exec_id: session.exec_id,
             },
+            recording: rec,
         }),
     })
 }
@@ -630,10 +641,15 @@ async fn kube_exec(
     let o: ExecOptions = opts(opts_v)?;
     let session = ops.exec_start(&ns, &pod, &o).await;
     let failure = session.as_ref().err().map(|e| e.to_string());
-    audit_kube_exec(s, cu, env.id(), &format!("pods/{ns}/{pod}"), &o, failure).await;
+    let target = format!("pods/{ns}/{pod}");
+    let audit_id = audit_kube_exec(s, cu, env.id(), &target, &o, failure).await;
     let session = session?;
+    let rec = start_recording(s, cu, env.id(), audit_id, "k8s", &target, &o).await;
     let q = c.queue(Policy::Block);
+    q.push_wait(protocol::data(sub, json!({ "recorded": rec.is_some() })))
+        .await;
     let qq = q.clone();
+    let task_rec = rec.clone();
     let mut output = session.output;
     let exit = session.exit_code;
     let task = tokio::spawn(async move {
@@ -642,12 +658,18 @@ async fn kube_exec(
             if !qq.push_wait(Out::Binary(encode_binary(sub, &bytes))).await {
                 return;
             }
+            if let Some(r) = &task_rec {
+                r.output(&bytes);
+            }
         }
         let code = tokio::time::timeout(Duration::from_secs(1), exit)
             .await
             .ok()
             .and_then(|r| r.ok())
             .flatten();
+        if let Some(r) = &task_rec {
+            r.end(code);
+        }
         qq.finish(protocol::end(sub, "exited", json!({ "exit_code": code })));
     });
     Ok(Sub {
@@ -657,8 +679,35 @@ async fn kube_exec(
         exec: Some(ExecCtl {
             input: session.input,
             resize: Resize::Kube(session.resize),
+            recording: rec,
         }),
     })
+}
+
+/// Asks the recorder for a handle. No start audit row, no recording: a
+/// recording must link to one.
+async fn start_recording(
+    s: &AppState,
+    cu: &CurrentUser,
+    env_id: i64,
+    audit_id: Option<i64>,
+    target_type: &'static str,
+    target_id: &str,
+    o: &ExecOptions,
+) -> Option<crate::recording::RecordingHandle> {
+    let start = crate::recording::SessionStart {
+        audit_id: audit_id?,
+        user_id: cu.user.id,
+        environment_id: env_id,
+        target_type,
+        target_id: target_id.to_string(),
+        container: o.container.clone(),
+        command: o.command(),
+        cols: o.cols,
+        rows: o.rows,
+        started_at: now_unix(),
+    };
+    s.session_recorder.start(s, start).await
 }
 
 async fn audit_kube_exec(
@@ -668,7 +717,7 @@ async fn audit_kube_exec(
     target: &str,
     o: &ExecOptions,
     failure: Option<String>,
-) {
+) -> Option<i64> {
     let (result, mut detail) = match failure {
         None => ("success", json!({})),
         Some(e) => ("failure", json!({ "error": e })),
@@ -685,8 +734,12 @@ async fn audit_kube_exec(
         result,
         detail: Some(detail),
     };
-    if let Err(e) = s.store.insert_audit(&entry).await {
-        tracing::error!(error = %e, "failed to write audit log");
+    match s.store.insert_audit(&entry).await {
+        Ok(id) => Some(id),
+        Err(e) => {
+            tracing::error!(error = %e, "failed to write audit log");
+            None
+        }
     }
 }
 
@@ -942,7 +995,7 @@ async fn audit_exec(
     id: &str,
     o: &ExecOptions,
     failure: Option<String>,
-) {
+) -> Option<i64> {
     let (result, mut detail) = match failure {
         None => ("success", json!({})),
         Some(e) => ("failure", json!({ "error": e })),
@@ -958,8 +1011,12 @@ async fn audit_exec(
         result,
         detail: Some(detail),
     };
-    if let Err(e) = s.store.insert_audit(&entry).await {
-        tracing::error!(error = %e, "failed to write audit log");
+    match s.store.insert_audit(&entry).await {
+        Ok(id) => Some(id),
+        Err(e) => {
+            tracing::error!(error = %e, "failed to write audit log");
+            None
+        }
     }
 }
 

@@ -143,6 +143,8 @@ pub struct AppState {
     pub token_auth: Arc<dyn crate::auth::bearer::TokenAuth>,
     /// Enterprise sealed columns and migrations for backups; none in Community.
     pub backup_hooks: Arc<dyn crate::backup::BackupHooks>,
+    /// Records exec sessions; nothing in Community.
+    pub session_recorder: Arc<dyn crate::recording::SessionRecorder>,
     /// What the server counts for `GET /metrics`.
     pub metrics: Arc<crate::metrics::Metrics>,
     /// What Enterprise adds to a metrics scrape.
@@ -187,6 +189,7 @@ impl AppState {
             external_auth: Arc::new(crate::external::NoExternalAuth),
             token_auth: Arc::new(crate::auth::bearer::NoTokenAuth),
             backup_hooks: Arc::new(crate::backup::NoBackupHooks),
+            session_recorder: Arc::new(crate::recording::NoRecorder),
             metrics: Arc::default(),
             metrics_extra: Arc::new(crate::metrics::NoMetricsExtra),
             restart: Arc::new(crate::backup::NoRestart),
@@ -229,6 +232,11 @@ impl AppState {
 
     pub fn with_token_auth(mut self, t: Arc<dyn crate::auth::bearer::TokenAuth>) -> Self {
         self.token_auth = t;
+        self
+    }
+
+    pub fn with_session_recorder(mut self, r: Arc<dyn crate::recording::SessionRecorder>) -> Self {
+        self.session_recorder = r;
         self
     }
 
