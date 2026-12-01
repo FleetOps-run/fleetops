@@ -1,11 +1,11 @@
 import { useNow, useNowRow } from "@/components/shell/now";
 import { ObjectNow } from "@/components/shell/ObjectNow";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { KeyRound, Plus, ShieldCheck, Trash2, UserCheck, UserCog, UserX } from "lucide-react";
+import { KeyRound, Plus, ShieldCheck, ShieldOff, Trash2, UserCheck, UserCog, UserX } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { keys, usersQuery } from "@/api/queries";
-import { createUser, deleteUser, updateUser } from "@/api/gen/sdk.gen";
+import { createUser, deleteUser, resetUserTwoFactor, updateUser } from "@/api/gen/sdk.gen";
 import type { Role, User } from "@/api/gen/types.gen";
 import { useSession } from "@/auth/session";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -25,7 +25,7 @@ import { UserAvatar } from "@/components/UserAvatar";
 
 type Dialog =
   | { kind: "add" }
-  | { kind: "password" | "role" | "delete" | "access" | "disable"; user: User }
+  | { kind: "password" | "role" | "delete" | "access" | "disable" | "two-factor"; user: User }
   | { kind: "bulk"; users: User[] }
   | null;
 
@@ -58,6 +58,11 @@ export function UsersPage() {
               Signed in with {c.row.original.sso}
             </span>
           )}
+          {c.row.original.two_factor && (
+            <span className="rounded border px-1.5 py-0.5 text-xs font-normal text-muted-foreground" title="Signs in with a code from an authenticator app too">
+              2FA
+            </span>
+          )}
         </span>
       ),
     }),
@@ -85,6 +90,9 @@ export function UsersPage() {
           { id: "role", label: "Change role", icon: UserCog, onSelect: () => setDialog({ kind: "role", user: u }) },
           { id: "password", label: "Reset password", icon: KeyRound, onSelect: () => setDialog({ kind: "password", user: u }) },
         ]),
+    ...(u.two_factor
+      ? [{ id: "two-factor", label: "Turn off two-factor", icon: ShieldOff, onSelect: () => setDialog({ kind: "two-factor", user: u }) }]
+      : []),
     ...(u.id === me.id
       ? []
       : u.disabled_at != null
@@ -156,6 +164,20 @@ export function UsersPage() {
           onConfirm={async () => {
             await updateUser({ path: { id: dialog.user.id }, body: { disabled: true }, throwOnError: true });
             toast.success(`${dialog.user.username} is disabled and signed out`);
+            await refresh();
+          }}
+        />
+      )}
+      {dialog?.kind === "two-factor" && (
+        <ConfirmDialog
+          open
+          onOpenChange={(open) => !open && close()}
+          title={`Turn off two-factor sign-in for ${dialog.user.username}?`}
+          description="For when they've lost their authenticator and recovery codes. They sign in with their password alone until they set it up again from their account page."
+          confirmLabel="Turn off"
+          onConfirm={async () => {
+            await resetUserTwoFactor({ path: { id: dialog.user.id }, throwOnError: true });
+            toast.success(`Two-factor sign-in is off for ${dialog.user.username}`);
             await refresh();
           }}
         />
@@ -301,7 +323,7 @@ function UserNow({ user: u }: { user: User }) {
       subtitle={u.disabled_at ? `Disabled ${formatTime(u.disabled_at)}` : "Active"}
       facts={[
         { label: "Role", value: u.role },
-        { label: "Signs in with", value: u.sso ?? "Password" },
+        { label: "Signs in with", value: u.sso ?? (u.two_factor ? "Password and authenticator app" : "Password") },
         { label: "Created", value: formatTime(u.created_at) },
       ]}
     />

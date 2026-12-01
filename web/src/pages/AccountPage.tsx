@@ -14,6 +14,7 @@ import { formatTime } from "@/lib/format";
 import { FormError } from "./AuthLayout";
 import { UserAvatar } from "@/components/UserAvatar";
 import { Slot } from "@/ee-slots";
+import { TwoFactorCard } from "./TwoFactorCard";
 
 export function AccountPage() {
   const { user } = useSession();
@@ -29,6 +30,7 @@ export function AccountPage() {
         </span>
       </p>
       <PasswordCard />
+      <TwoFactorCard />
       <SessionsCard />
       <Slot name="account.section" />
     </div>

@@ -368,6 +368,21 @@ export type ClientMsg = {
     sub: number;
 };
 
+export type Code = {
+    /**
+     * Six digits from the authenticator app, or an unused recovery code.
+     */
+    code: string;
+};
+
+export type CodeLogin = {
+    challenge: string;
+    /**
+     * Six digits from the authenticator app, or an unused recovery code.
+     */
+    code: string;
+};
+
 /**
  * `POST /envs/{env}/compose-projects/{project}/{action}` actions; `down`
  * removes the project's containers.
@@ -2033,6 +2048,13 @@ export type RecentBackups = {
     errors: Array<TargetError>;
 };
 
+export type RecoveryCodes = {
+    /**
+     * Shown once; each works once in place of an app code.
+     */
+    codes: Array<string>;
+};
+
 export type RecreateResult = {
     backup_name: string;
     id: string;
@@ -3157,6 +3179,37 @@ export type TrustSwarm = {
     fingerprint: string;
 };
 
+export type TwoFactorChallenge = {
+    /**
+     * Sent back with the code to `POST /auth/login/code`.
+     */
+    challenge: string;
+    expires_at: number;
+};
+
+export type TwoFactorSetup = {
+    /**
+     * The link as a QR code, an SVG document.
+     */
+    qr_svg: string;
+    /**
+     * The secret, base32, for typing into an app by hand.
+     */
+    secret: string;
+    /**
+     * The `otpauth://` link the QR code holds.
+     */
+    uri: string;
+};
+
+export type TwoFactorStatus = {
+    enabled: boolean;
+    /**
+     * Unused recovery codes; 0 while off.
+     */
+    recovery_codes_left: number;
+};
+
 export type UninstallBody = {
     dry_run: boolean;
     /**
@@ -3230,6 +3283,10 @@ export type User = {
      * filled by the users routes only.
      */
     sso?: string | null;
+    /**
+     * Signing in also takes a code from an authenticator app.
+     */
+    two_factor: boolean;
     updated_at: number;
     username: string;
 };
@@ -3433,9 +3490,38 @@ export type LoginResponses = {
      * Logged in; the session cookie is set
      */
     200: SessionInfo;
+    /**
+     * The password was right; the account needs a two-factor code next (`POST /auth/login/code`)
+     */
+    202: TwoFactorChallenge;
 };
 
 export type LoginResponse = LoginResponses[keyof LoginResponses];
+
+export type LoginWithCodeData = {
+    body: CodeLogin;
+    path?: never;
+    query?: never;
+    url: '/api/v1/auth/login/code';
+};
+
+export type LoginWithCodeErrors = {
+    /**
+     * Error: `{code, message, request_id}`
+     */
+    default: ErrorBody;
+};
+
+export type LoginWithCodeError = LoginWithCodeErrors[keyof LoginWithCodeErrors];
+
+export type LoginWithCodeResponses = {
+    /**
+     * Signed in; the session cookie is set
+     */
+    200: SessionInfo;
+};
+
+export type LoginWithCodeResponse = LoginWithCodeResponses[keyof LoginWithCodeResponses];
 
 export type LogoutData = {
     body?: never;
@@ -3691,6 +3777,131 @@ export type GetAuthStatusResponses = {
 };
 
 export type GetAuthStatusResponse = GetAuthStatusResponses[keyof GetAuthStatusResponses];
+
+export type GetTwoFactorData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/auth/two-factor';
+};
+
+export type GetTwoFactorErrors = {
+    /**
+     * Error: `{code, message, request_id}`
+     */
+    default: ErrorBody;
+};
+
+export type GetTwoFactorError = GetTwoFactorErrors[keyof GetTwoFactorErrors];
+
+export type GetTwoFactorResponses = {
+    /**
+     * Two-factor sign-in state
+     */
+    200: TwoFactorStatus;
+};
+
+export type GetTwoFactorResponse = GetTwoFactorResponses[keyof GetTwoFactorResponses];
+
+export type DisableTwoFactorData = {
+    body: Code;
+    path?: never;
+    query?: never;
+    url: '/api/v1/auth/two-factor/disable';
+};
+
+export type DisableTwoFactorErrors = {
+    /**
+     * Error: `{code, message, request_id}`
+     */
+    default: ErrorBody;
+};
+
+export type DisableTwoFactorError = DisableTwoFactorErrors[keyof DisableTwoFactorErrors];
+
+export type DisableTwoFactorResponses = {
+    /**
+     * Off
+     */
+    204: void;
+};
+
+export type DisableTwoFactorResponse = DisableTwoFactorResponses[keyof DisableTwoFactorResponses];
+
+export type EnableTwoFactorData = {
+    body: Code;
+    path?: never;
+    query?: never;
+    url: '/api/v1/auth/two-factor/enable';
+};
+
+export type EnableTwoFactorErrors = {
+    /**
+     * Error: `{code, message, request_id}`
+     */
+    default: ErrorBody;
+};
+
+export type EnableTwoFactorError = EnableTwoFactorErrors[keyof EnableTwoFactorErrors];
+
+export type EnableTwoFactorResponses = {
+    /**
+     * On; the recovery codes, shown once
+     */
+    200: RecoveryCodes;
+};
+
+export type EnableTwoFactorResponse = EnableTwoFactorResponses[keyof EnableTwoFactorResponses];
+
+export type RenewRecoveryCodesData = {
+    body: Code;
+    path?: never;
+    query?: never;
+    url: '/api/v1/auth/two-factor/recovery-codes';
+};
+
+export type RenewRecoveryCodesErrors = {
+    /**
+     * Error: `{code, message, request_id}`
+     */
+    default: ErrorBody;
+};
+
+export type RenewRecoveryCodesError = RenewRecoveryCodesErrors[keyof RenewRecoveryCodesErrors];
+
+export type RenewRecoveryCodesResponses = {
+    /**
+     * The new codes, shown once
+     */
+    200: RecoveryCodes;
+};
+
+export type RenewRecoveryCodesResponse = RenewRecoveryCodesResponses[keyof RenewRecoveryCodesResponses];
+
+export type SetupTwoFactorData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/auth/two-factor/setup';
+};
+
+export type SetupTwoFactorErrors = {
+    /**
+     * Error: `{code, message, request_id}`
+     */
+    default: ErrorBody;
+};
+
+export type SetupTwoFactorError = SetupTwoFactorErrors[keyof SetupTwoFactorErrors];
+
+export type SetupTwoFactorResponses = {
+    /**
+     * A new secret, not on until confirmed
+     */
+    200: TwoFactorSetup;
+};
+
+export type SetupTwoFactorResponse = SetupTwoFactorResponses[keyof SetupTwoFactorResponses];
 
 export type DownloadBackupData = {
     body: BackupBody;
@@ -10879,6 +11090,36 @@ export type SetUserAccessResponses = {
 };
 
 export type SetUserAccessResponse = SetUserAccessResponses[keyof SetUserAccessResponses];
+
+export type ResetUserTwoFactorData = {
+    body?: never;
+    path: {
+        /**
+         * User id
+         */
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/users/{id}/two-factor';
+};
+
+export type ResetUserTwoFactorErrors = {
+    /**
+     * Error: `{code, message, request_id}`
+     */
+    default: ErrorBody;
+};
+
+export type ResetUserTwoFactorError = ResetUserTwoFactorErrors[keyof ResetUserTwoFactorErrors];
+
+export type ResetUserTwoFactorResponses = {
+    /**
+     * Off
+     */
+    204: void;
+};
+
+export type ResetUserTwoFactorResponse = ResetUserTwoFactorResponses[keyof ResetUserTwoFactorResponses];
 
 export type OpenWebsocketData = {
     body?: never;

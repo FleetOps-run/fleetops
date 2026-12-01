@@ -49,6 +49,8 @@ pub struct User {
     /// When an admin disabled the account (Unix seconds); null while it can
     /// sign in. A disabled account keeps its grants, teams and audit history.
     pub disabled_at: Option<i64>,
+    /// Signing in also takes a code from an authenticator app.
+    pub two_factor: bool,
 }
 
 pub fn validate_username(name: &str) -> Result<()> {

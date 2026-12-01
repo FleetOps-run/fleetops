@@ -164,6 +164,7 @@ mod tests {
             updated_at: 0,
             sso: None,
             disabled_at: None,
+            two_factor: false,
         }
     }
 

@@ -209,6 +209,7 @@ pub async fn members(pool: &SqlitePool, team_id: i64) -> Result<Vec<User>> {
                 updated_at,
                 sso: None,
                 disabled_at: None,
+                two_factor: false,
             })
         })
         .collect()

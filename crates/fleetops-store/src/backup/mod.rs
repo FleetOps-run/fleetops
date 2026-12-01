@@ -65,6 +65,7 @@ pub fn community_sealed() -> Vec<SealedColumn> {
             "stack_id",
             "stack-git-hook:{id}",
         ),
+        SealedColumn::new("user_totp", "secret", "user_id", "totp:{id}"),
     ]
 }
 

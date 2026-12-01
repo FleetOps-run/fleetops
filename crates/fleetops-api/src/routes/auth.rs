@@ -118,7 +118,10 @@ pub async fn setup(
     summary = "Log in",
     request_body = Credentials,
     security(()),
-    responses((status = 200, description = "Logged in; the session cookie is set", body = SessionInfo))
+    responses(
+        (status = 200, description = "Logged in; the session cookie is set", body = SessionInfo),
+        (status = 202, description = "The password was right; the account needs a two-factor code next (`POST /auth/login/code`)", body = crate::routes::two_factor::TwoFactorChallenge),
+    )
 )]
 pub async fn login(
     State(s): State<AppState>,
@@ -165,6 +168,19 @@ pub async fn login(
         return Err(Error::Forbidden("this account is disabled; ask an admin".into()).into());
     }
     s.limiter.reset(&key);
+    if s.store.totp_enabled(user.id).await? {
+        let id = user.id.to_string();
+        audit(
+            &s,
+            Some(user.id),
+            "auth.login",
+            "user",
+            &id,
+            "code_required",
+        )
+        .await;
+        return super::two_factor::challenge(&s, user.id, lifetime).await;
+    }
     audit(
         &s,
         Some(user.id),

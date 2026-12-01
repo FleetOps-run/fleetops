@@ -30,6 +30,7 @@ bytes = "1"
 axum = { version = "0.8", features = ["ws", "multipart"] }
 axum-server = { version = "0.9", features = ["tls-rustls-no-provider"] }
 clap = { version = "4", features = ["derive", "env"] }
+data-encoding = "2"
 futures-util = "0.3"
 gix = { version = "0.90", default-features = false, features = ["blocking-http-transport-reqwest", "sha1"] }
 flate2 = "1"
@@ -48,6 +49,7 @@ jsonwebtoken = { version = "11.1", default-features = false, features = ["rust_c
 jsonschema = { version = "0.61", default-features = false }
 mime_guess = "2"
 p256 = "0.14"
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 rand = "0.10"
 rcgen = "0.14"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "stream"] }
@@ -57,6 +59,7 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 serde-saphyr = "2.0.0"
+sha1 = "0.11"
 sha2 = "0.11"
 sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros"] }
 subtle = "2"

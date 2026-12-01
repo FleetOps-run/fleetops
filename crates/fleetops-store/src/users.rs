@@ -2,7 +2,12 @@ use crate::{db_err, Store};
 use fleetops_core::{Error, Result, Role, User};
 use sqlx::AssertSqlSafe;
 
-const COLS: &str = "id, username, password_hash, role, created_at, updated_at, disabled_at";
+const COLS: &str = "id, username, password_hash, role, created_at, updated_at, disabled_at,
+     EXISTS (SELECT 1 FROM user_totp t
+             WHERE t.user_id = users.id AND t.enabled_at IS NOT NULL) AS two_factor";
+/// For `RETURNING` on a new user, who can't have two-factor sign-in yet.
+const NEW_COLS: &str =
+    "id, username, password_hash, role, created_at, updated_at, disabled_at, 0 AS two_factor";
 
 #[derive(sqlx::FromRow)]
 struct UserRow {
@@ -13,6 +18,7 @@ struct UserRow {
     created_at: i64,
     updated_at: i64,
     disabled_at: Option<i64>,
+    two_factor: bool,
 }
 
 impl UserRow {
@@ -26,6 +32,7 @@ impl UserRow {
             updated_at: self.updated_at,
             sso: None,
             disabled_at: self.disabled_at,
+            two_factor: self.two_factor,
         };
         Ok((user, self.password_hash))
     }
@@ -46,7 +53,7 @@ impl Store {
         let mut tx = self.pool.begin().await.map_err(db_err)?;
         let row = sqlx::query_as::<_, UserRow>(AssertSqlSafe(format!(
             "INSERT INTO users (username, password_hash, role, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?) RETURNING {COLS}"
+             VALUES (?, ?, ?, ?, ?) RETURNING {NEW_COLS}"
         )))
         .bind(username)
         .bind(password_hash)
@@ -72,7 +79,7 @@ impl Store {
         let row = sqlx::query_as::<_, UserRow>(AssertSqlSafe(format!(
             "INSERT INTO users (username, password_hash, role, created_at, updated_at)
              SELECT ?, ?, 'admin', ?, ? WHERE NOT EXISTS (SELECT 1 FROM users)
-             RETURNING {COLS}"
+             RETURNING {NEW_COLS}"
         )))
         .bind(username)
         .bind(password_hash)
