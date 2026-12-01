@@ -7,6 +7,7 @@ pub mod db;
 pub mod export;
 pub mod keys;
 pub mod license;
+pub mod metrics;
 pub mod notify;
 pub mod roles;
 pub mod routes;
@@ -65,6 +66,8 @@ pub struct EeParts {
     pub external_auth: Arc<dyn ExternalAuth>,
     /// Enterprise sealed columns and migrations, for backups.
     pub backup_hooks: Arc<dyn fleetops_api::backup::BackupHooks>,
+    /// What Enterprise adds to `GET /metrics`.
+    pub metrics: Arc<dyn fleetops_api::metrics::MetricsExtra>,
     /// Runs scheduled and manual backups one at a time; give it to
     /// [`backup::schedule::run`] with the finished app state.
     pub backup_runner: Arc<backup::run::Runner>,
@@ -227,6 +230,7 @@ pub async fn init_with_keys(
         external_auth: Arc::new(sso::hook::EeSso::new(store.clone())),
         token_auth: Arc::new(tokens::auth::EeTokens),
         backup_hooks: Arc::new(backup::hooks::EeBackupHooks),
+        metrics: Arc::new(metrics::EeMetrics),
         backup_runner: runner,
         background: Box::pin(watch(state)),
         scan_engine,

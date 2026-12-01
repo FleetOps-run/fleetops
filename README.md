@@ -278,6 +278,7 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md). Please don't open a p
 - [Single sign-on](docs/sso.md): connecting Microsoft, Google, GitHub and OpenID Connect providers
 - [Security scanning](docs/security-scanning.md): image vulnerability scanning with Trivy, the patch queue, mirrors for air-gapped environments
 - [Notifications](docs/notifications.md): Slack, email, Teams, Discord, PagerDuty and webhook alerts for new CVEs
+- [Prometheus metrics](docs/metrics.md): scraping `/metrics` with a token
 - [Development](docs/development.md): toolchain, make targets, tests and CI
 - [Architecture](docs/architecture.md): crates, request pipeline, agent tunnel, REST API and websocket protocol
 

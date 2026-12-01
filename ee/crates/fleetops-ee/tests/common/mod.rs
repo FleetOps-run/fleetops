@@ -148,7 +148,8 @@ async fn ee_app_inner(
         .with_custom_roles(parts.roles)
         .with_external_auth(parts.external_auth)
         .with_token_auth(parts.token_auth)
-        .with_backup_hooks(parts.backup_hooks);
+        .with_backup_hooks(parts.backup_hooks)
+        .with_metrics_extra(parts.metrics);
     Ee {
         router: fleetops_api::app_with(state.clone(), Router::new(), parts.routes),
         store,
@@ -279,7 +280,8 @@ async fn ee_app_all(
         .with_custom_roles(parts.roles)
         .with_external_auth(parts.external_auth)
         .with_token_auth(parts.token_auth)
-        .with_backup_hooks(parts.backup_hooks);
+        .with_backup_hooks(parts.backup_hooks)
+        .with_metrics_extra(parts.metrics);
     Ee {
         router: fleetops_api::app_with(state.clone(), Router::new(), parts.routes),
         store,
