@@ -2048,6 +2048,33 @@ export type RecentBackups = {
     errors: Array<TargetError>;
 };
 
+/**
+ * A recorded session.
+ */
+export type RecordingView = {
+    /**
+     * The `container.exec` or `k8s.exec` audit entry.
+     */
+    audit_id: number;
+    command: Array<string>;
+    container?: string | null;
+    ended_at?: number | null;
+    environment_id?: number | null;
+    exit_code?: number | null;
+    id: number;
+    out_bytes: number;
+    started_at: number;
+    /**
+     * `complete`, `capped`, `gap` or `interrupted`; null while recording.
+     */
+    status?: string | null;
+    target_id: string;
+    target_type: string;
+    transcript_status?: string | null;
+    user_id?: number | null;
+    username?: string | null;
+};
+
 export type RecoveryCodes = {
     /**
      * Shown once; each works once in place of an app code.
@@ -2599,6 +2626,20 @@ export type SetAccess = {
     namespaces?: Array<string> | null;
     role?: EnvRole | null;
     role_id?: number | null;
+};
+
+/**
+ * Per-session size caps.
+ */
+export type Settings = {
+    /**
+     * Output bytes kept for replay.
+     */
+    max_bytes: number;
+    /**
+     * Transcript text bytes sent to the audit log.
+     */
+    transcript_max_bytes: number;
 };
 
 export type Severity = 'unknown' | 'low' | 'medium' | 'high' | 'critical';
@@ -5059,6 +5100,150 @@ export type TestSmtpResponses = {
 };
 
 export type TestSmtpResponse = TestSmtpResponses[keyof TestSmtpResponses];
+
+export type FindRecordingData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * The `container.exec` or `k8s.exec` audit entry.
+         */
+        audit_id: number;
+    };
+    url: '/api/v1/ee/recordings';
+};
+
+export type FindRecordingErrors = {
+    /**
+     * That session was not recorded
+     */
+    404: unknown;
+    /**
+     * Error: `{code, message, request_id}`
+     */
+    default: ErrorBody;
+};
+
+export type FindRecordingError = FindRecordingErrors[keyof FindRecordingErrors];
+
+export type FindRecordingResponses = {
+    /**
+     * The recording
+     */
+    200: RecordingView;
+};
+
+export type FindRecordingResponse = FindRecordingResponses[keyof FindRecordingResponses];
+
+export type GetRecordingSettingsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/ee/recordings/settings';
+};
+
+export type GetRecordingSettingsErrors = {
+    /**
+     * Error: `{code, message, request_id}`
+     */
+    default: ErrorBody;
+};
+
+export type GetRecordingSettingsError = GetRecordingSettingsErrors[keyof GetRecordingSettingsErrors];
+
+export type GetRecordingSettingsResponses = {
+    /**
+     * The caps
+     */
+    200: Settings;
+};
+
+export type GetRecordingSettingsResponse = GetRecordingSettingsResponses[keyof GetRecordingSettingsResponses];
+
+export type PutRecordingSettingsData = {
+    body: Settings;
+    path?: never;
+    query?: never;
+    url: '/api/v1/ee/recordings/settings';
+};
+
+export type PutRecordingSettingsErrors = {
+    /**
+     * Error: `{code, message, request_id}`
+     */
+    default: ErrorBody;
+};
+
+export type PutRecordingSettingsError = PutRecordingSettingsErrors[keyof PutRecordingSettingsErrors];
+
+export type PutRecordingSettingsResponses = {
+    /**
+     * The caps
+     */
+    200: Settings;
+};
+
+export type PutRecordingSettingsResponse = PutRecordingSettingsResponses[keyof PutRecordingSettingsResponses];
+
+export type GetRecordingData = {
+    body?: never;
+    path: {
+        /**
+         * Recording id
+         */
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/ee/recordings/{id}';
+};
+
+export type GetRecordingErrors = {
+    /**
+     * Error: `{code, message, request_id}`
+     */
+    default: ErrorBody;
+};
+
+export type GetRecordingError = GetRecordingErrors[keyof GetRecordingErrors];
+
+export type GetRecordingResponses = {
+    /**
+     * The recording
+     */
+    200: RecordingView;
+};
+
+export type GetRecordingResponse = GetRecordingResponses[keyof GetRecordingResponses];
+
+export type DownloadRecordingData = {
+    body?: never;
+    path: {
+        /**
+         * Recording id
+         */
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/ee/recordings/{id}/cast';
+};
+
+export type DownloadRecordingErrors = {
+    /**
+     * Error: `{code, message, request_id}`
+     */
+    default: ErrorBody;
+};
+
+export type DownloadRecordingError = DownloadRecordingErrors[keyof DownloadRecordingErrors];
+
+export type DownloadRecordingResponses = {
+    /**
+     * asciicast v2
+     */
+    200: string;
+};
+
+export type DownloadRecordingResponse = DownloadRecordingResponses[keyof DownloadRecordingResponses];
 
 export type ListRolesData = {
     body?: never;

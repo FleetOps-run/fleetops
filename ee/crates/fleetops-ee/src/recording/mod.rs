@@ -2,6 +2,7 @@
 
 pub mod cast;
 pub mod db;
+pub mod routes;
 pub mod text;
 pub mod writer;
 

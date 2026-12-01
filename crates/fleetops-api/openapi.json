@@ -2754,6 +2754,234 @@
         ]
       }
     },
+    "/api/v1/ee/recordings": {
+      "get": {
+        "tags": [
+          "enterprise"
+        ],
+        "summary": "The recording of a shell session, by its audit entry",
+        "operationId": "findRecording",
+        "parameters": [
+          {
+            "name": "audit_id",
+            "in": "query",
+            "description": "The `container.exec` or `k8s.exec` audit entry.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The recording",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordingView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "That session was not recorded"
+          },
+          "default": {
+            "description": "Error: `{code, message, request_id}`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/ee/recordings/settings": {
+      "get": {
+        "tags": [
+          "enterprise"
+        ],
+        "summary": "Per-session recording and transcript size caps",
+        "operationId": "getRecordingSettings",
+        "responses": {
+          "200": {
+            "description": "The caps",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Settings"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error: `{code, message, request_id}`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "enterprise"
+        ],
+        "summary": "Change the size caps (needs the session_recording feature)",
+        "operationId": "putRecordingSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Settings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The caps",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Settings"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error: `{code, message, request_id}`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "csrf": [],
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/ee/recordings/{id}": {
+      "get": {
+        "tags": [
+          "enterprise"
+        ],
+        "summary": "A recorded session (audited)",
+        "operationId": "getRecording",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Recording id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The recording",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordingView"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error: `{code, message, request_id}`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/ee/recordings/{id}/cast": {
+      "get": {
+        "tags": [
+          "enterprise"
+        ],
+        "summary": "A recorded session as an asciicast v2 file (audited)",
+        "operationId": "downloadRecording",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Recording id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "asciicast v2",
+            "content": {
+              "application/x-asciicast": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error: `{code, message, request_id}`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/v1/ee/roles": {
       "get": {
         "tags": [
@@ -18833,6 +19061,103 @@
           }
         }
       },
+      "RecordingView": {
+        "type": "object",
+        "description": "A recorded session.",
+        "required": [
+          "id",
+          "audit_id",
+          "target_type",
+          "target_id",
+          "command",
+          "started_at",
+          "out_bytes"
+        ],
+        "properties": {
+          "audit_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The `container.exec` or `k8s.exec` audit entry."
+          },
+          "command": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "container": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ended_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "environment_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "exit_code": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "out_bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "started_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`complete`, `capped`, `gap` or `interrupted`; null while recording."
+          },
+          "target_id": {
+            "type": "string"
+          },
+          "target_type": {
+            "type": "string"
+          },
+          "transcript_status": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "user_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "username": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "RecoveryCodes": {
         "type": "object",
         "required": [
@@ -20364,6 +20689,28 @@
               "null"
             ],
             "format": "int64"
+          }
+        }
+      },
+      "Settings": {
+        "type": "object",
+        "description": "Per-session size caps.",
+        "required": [
+          "max_bytes",
+          "transcript_max_bytes"
+        ],
+        "properties": {
+          "max_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Output bytes kept for replay.",
+            "minimum": 0
+          },
+          "transcript_max_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Transcript text bytes sent to the audit log.",
+            "minimum": 0
           }
         }
       },

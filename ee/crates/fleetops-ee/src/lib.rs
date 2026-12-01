@@ -97,6 +97,13 @@ pub fn api_routes() -> OpenApiRouter<AppState> {
             routes::delete_license
         ))
         .routes(routes!(routes::export_audit))
+        .routes(routes!(recording::routes::by_audit))
+        .routes(routes!(recording::routes::get))
+        .routes(routes!(recording::routes::cast))
+        .routes(routes!(
+            recording::routes::get_settings,
+            recording::routes::put_settings
+        ))
         .routes(routes!(teams::routes::list, teams::routes::create))
         .routes(routes!(
             teams::routes::get,
