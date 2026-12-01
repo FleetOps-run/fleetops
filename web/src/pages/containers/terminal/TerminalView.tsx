@@ -1,7 +1,8 @@
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
-import { useEffect, useRef } from "react";
+import { CircleDot } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import type { ExecOptions } from "@/api/gen/types.gen";
 import { useLive } from "@/live/LiveProvider";
 
@@ -58,10 +59,13 @@ export function TerminalView({ env, id, opts, onStarted, onEnd }: Props) {
     handlers.current = { onStarted, onEnd };
   });
   const optsKey = JSON.stringify(opts);
+  // The server's first frame says whether this session is recorded.
+  const [recorded, setRecorded] = useState(false);
 
   useEffect(() => {
     const el = box.current;
     if (!ws || !el) return;
+    setRecorded(false);
     const term = new Terminal({
       cursorBlink: true,
       fontSize: 13,
@@ -96,7 +100,10 @@ export function TerminalView({ env, id, opts, onStarted, onEnd }: Props) {
         opts: { ...(JSON.parse(optsKey) as Props["opts"]), cols: term.cols, rows: term.rows },
       },
       {
-        onData: () => {},
+        onData: (d) => {
+          const r = (d as { recorded?: unknown } | null)?.recorded;
+          if (typeof r === "boolean") setRecorded(r);
+        },
         onBinary: (bytes) => {
           if (!started) {
             started = true;
@@ -135,5 +142,15 @@ export function TerminalView({ env, id, opts, onStarted, onEnd }: Props) {
     };
   }, [ws, env, id, optsKey]);
 
-  return <div ref={box} aria-label="Terminal" className="h-[calc(100vh-20rem)] min-h-80 rounded-md bg-[#0c0c0d] p-2" />;
+  return (
+    <div className="grid gap-2">
+      {recorded && (
+        <p role="note" className="flex items-center gap-2 rounded-md bg-state-wait/12 px-3 py-1.5 text-sm">
+          <CircleDot aria-hidden className="size-4 shrink-0 text-state-wait" />
+          This session is recorded.
+        </p>
+      )}
+      <div ref={box} aria-label="Terminal" className="h-[calc(100vh-20rem)] min-h-80 rounded-md bg-[#0c0c0d] p-2" />
+    </div>
+  );
 }

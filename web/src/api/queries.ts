@@ -179,6 +179,8 @@ export interface AuditFilters {
   env_id?: number;
   /** Unix seconds. */
   since?: number;
+  /** Include session transcript rows, which are hidden by default. */
+  transcripts?: boolean;
   failed?: boolean;
 }
 

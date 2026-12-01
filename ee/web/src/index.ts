@@ -11,6 +11,7 @@ import { securitySearch } from "./security";
 import { SecurityNav } from "./SecurityNav";
 import { ImageBadge } from "./ImageBadge";
 import { ImageVulnContent, ImageVulnTrigger } from "./ImageVulnTab";
+import { ReplayButton } from "./ReplayButton";
 import { UpgradeCard } from "./UpgradeCard";
 import { useLeftovers } from "./leftovers";
 import { rolesQuery } from "./roles";
@@ -49,6 +50,11 @@ export const ee: EeModule = {
       getParentRoute: () => admin,
       path: "audit-forwarding",
       component: lazyRouteComponent(() => import("./AuditForwardingPage"), "AuditForwardingPage"),
+    }),
+    createRoute({
+      getParentRoute: () => admin,
+      path: "recordings/$id",
+      component: lazyRouteComponent(() => import("./RecordingPage"), "RecordingPage"),
     }),
     createRoute({
       getParentRoute: () => admin,
@@ -100,6 +106,8 @@ export const ee: EeModule = {
     "image.tabs.trigger": { component: ImageVulnTrigger, feature: "vuln_scan" },
     "image.tabs.content": { component: ImageVulnContent, feature: "vuln_scan" },
     "image.badge": { component: ImageBadge, feature: "vuln_scan" },
+    // No feature: recordings stay replayable after a license lapses.
+    "audit.entry": { component: ReplayButton },
   },
   useLeftovers,
   // Only admin pages offer roles, so only admins ask for them.

@@ -101,42 +101,47 @@ pub async fn by_audit(
 }
 
 #[utoipa::path(get, path = "/ee/recordings/{id}", operation_id = "getRecording", tag = "enterprise",
-    summary = "A recorded session (audited)",
+    summary = "A recorded session's details",
     params(("id" = i64, Path, description = "Recording id")),
     responses((status = 200, description = "The recording", body = RecordingView)))]
 pub async fn get(
     State(s): State<AppState>,
-    AdminUser(admin): AdminUser,
+    _admin: AdminUser,
     ApiPath(id): ApiPath<i64>,
 ) -> ApiResult<Json<RecordingView>> {
     let r = found(&s, id).await?;
-    fleetops_api::audit_detail(
-        &s,
-        Some(admin.user.id),
-        "exec.recording.view",
-        "recording",
-        &id.to_string(),
-        "success",
-        None,
-    )
-    .await;
     Ok(Json(view(&s, r).await))
+}
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct CastQuery {
+    /// `replay` when the browser player fetches it (audited as
+    /// `exec.recording.view`); otherwise it is a download
+    /// (`exec.recording.download`).
+    #[serde(rename = "for")]
+    pub purpose: Option<String>,
 }
 
 #[utoipa::path(get, path = "/ee/recordings/{id}/cast", operation_id = "downloadRecording",
     tag = "enterprise", summary = "A recorded session as an asciicast v2 file (audited)",
-    params(("id" = i64, Path, description = "Recording id")),
+    params(("id" = i64, Path, description = "Recording id"), CastQuery),
     responses((status = 200, description = "asciicast v2", content_type = "application/x-asciicast", body = String)))]
 pub async fn cast(
     State(s): State<AppState>,
     AdminUser(admin): AdminUser,
     ApiPath(id): ApiPath<i64>,
+    ApiQuery(q): ApiQuery<CastQuery>,
 ) -> ApiResult<Response> {
     let r = found(&s, id).await?;
+    let action = match q.purpose.as_deref() {
+        Some("replay") => "exec.recording.view",
+        _ => "exec.recording.download",
+    };
     fleetops_api::audit_detail(
         &s,
         Some(admin.user.id),
-        "exec.recording.download",
+        action,
         "recording",
         &id.to_string(),
         "success",

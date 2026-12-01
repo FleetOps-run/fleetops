@@ -1,7 +1,7 @@
 import type { AnyRoute } from "@tanstack/react-router";
 import type { LucideIcon } from "lucide-react";
 import type { ComponentType } from "react";
-import type { Feature } from "@/api/gen/types.gen";
+import type { AuditEntry, Feature } from "@/api/gen/types.gen";
 
 /** Places in the Community UI where an Enterprise build adds a component, and the props each gets. */
 export interface SlotProps {
@@ -27,6 +27,8 @@ export interface SlotProps {
   "env.settings": { env: string; kind: string };
   /** On the Account page, after the sessions. */
   "account.section": object;
+  /** In an audit entry's detail panel, after its detail. */
+  "audit.entry": { entry: AuditEntry };
 }
 
 export type SlotName = keyof SlotProps;

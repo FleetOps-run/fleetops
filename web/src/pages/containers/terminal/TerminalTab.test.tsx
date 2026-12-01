@@ -113,6 +113,22 @@ describe("terminal tab", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Connected");
   });
 
+  it("says the session is recorded only when the server does", async () => {
+    const { screen, sock } = await openTerminal();
+    await userEvent.click(screen.getByRole("button", { name: "Connect" }));
+    const { sub } = await execSub(sock);
+    act(() => sock.receive({ sub, type: "data", data: { recorded: false } }));
+    act(() => sock.receive(frame(sub, "$ ")));
+    expect(screen.queryByText("This session is recorded.")).toBeNull();
+    expect(FakeTerminal.latest().written).toBe("$ ");
+
+    await userEvent.click(screen.getByRole("button", { name: "Disconnect" }));
+    await userEvent.click(screen.getByRole("button", { name: "Connect again" }));
+    const second = await execSub(sock, sub);
+    act(() => sock.receive({ sub: second.sub, type: "data", data: { recorded: true } }));
+    expect(await screen.findByText("This session is recorded.")).toBeInTheDocument();
+  });
+
   it("sends keystrokes as binary frames and tells the process when the terminal resizes", async () => {
     const { screen, sock } = await openTerminal();
     await userEvent.click(screen.getByRole("button", { name: "Connect" }));

@@ -44,6 +44,7 @@ pub struct Session {
 
 /// Per-session size caps.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[schema(as = RecordingSettings)]
 pub struct Settings {
     /// Output bytes kept for replay.
     pub max_bytes: u64,

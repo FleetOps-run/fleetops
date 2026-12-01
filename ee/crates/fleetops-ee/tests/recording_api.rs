@@ -143,11 +143,24 @@ async fn view_is_audited() {
         f.ee.send("GET", &format!("{BASE}/{id}"), None, Some(&f.admin))
             .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
-    assert!(f
-        .ee
-        .actions()
-        .await
-        .contains(&"exec.recording.view".to_string()));
+    let r =
+        f.ee.send(
+            "GET",
+            &format!("{BASE}/{id}/cast?for=replay"),
+            None,
+            Some(&f.admin),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    let actions = f.ee.actions().await;
+    assert_eq!(
+        actions
+            .iter()
+            .filter(|a| *a == "exec.recording.view")
+            .count(),
+        1
+    );
+    assert!(!actions.contains(&"exec.recording.download".to_string()));
     let r =
         f.ee.send("GET", &format!("{BASE}/999"), None, Some(&f.admin))
             .await;

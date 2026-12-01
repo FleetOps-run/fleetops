@@ -113,6 +113,9 @@ pub struct AuditFilter {
     pub since: Option<i64>,
     /// Only entries whose result is not `success`.
     pub failed: bool,
+    /// Include `exec.transcript` rows. Without it they are left out, unless
+    /// `action` is set.
+    pub transcripts: bool,
 }
 
 impl Store {
@@ -178,6 +181,7 @@ impl Store {
                AND (? IS NULL OR a.environment_id = ?)
                AND (? IS NULL OR a.ts >= ?)
                AND (? = 0 OR a.result <> 'success')
+               AND (? = 1 OR a.action <> 'exec.transcript')
              ORDER BY a.id DESC LIMIT ?",
         )
         .bind(before_id)
@@ -193,6 +197,7 @@ impl Store {
         .bind(f.since)
         .bind(f.since)
         .bind(f.failed)
+        .bind(f.transcripts || f.action.is_some())
         .bind(limit)
         .fetch_all(&self.pool)
         .await

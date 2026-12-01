@@ -2049,6 +2049,20 @@ export type RecentBackups = {
 };
 
 /**
+ * Per-session size caps.
+ */
+export type RecordingSettings = {
+    /**
+     * Output bytes kept for replay.
+     */
+    max_bytes: number;
+    /**
+     * Transcript text bytes sent to the audit log.
+     */
+    transcript_max_bytes: number;
+};
+
+/**
  * A recorded session.
  */
 export type RecordingView = {
@@ -2626,20 +2640,6 @@ export type SetAccess = {
     namespaces?: Array<string> | null;
     role?: EnvRole | null;
     role_id?: number | null;
-};
-
-/**
- * Per-session size caps.
- */
-export type Settings = {
-    /**
-     * Output bytes kept for replay.
-     */
-    max_bytes: number;
-    /**
-     * Transcript text bytes sent to the audit log.
-     */
-    transcript_max_bytes: number;
 };
 
 export type Severity = 'unknown' | 'low' | 'medium' | 'high' | 'critical';
@@ -3497,6 +3497,11 @@ export type ListAuditData = {
          * Only entries that did not succeed.
          */
         failed?: boolean;
+        /**
+         * Include session transcript rows (`exec.transcript`), which are left
+         * out by default unless `action` names them.
+         */
+        transcripts?: boolean;
     };
     url: '/api/v1/audit';
 };
@@ -5155,13 +5160,13 @@ export type GetRecordingSettingsResponses = {
     /**
      * The caps
      */
-    200: Settings;
+    200: RecordingSettings;
 };
 
 export type GetRecordingSettingsResponse = GetRecordingSettingsResponses[keyof GetRecordingSettingsResponses];
 
 export type PutRecordingSettingsData = {
-    body: Settings;
+    body: RecordingSettings;
     path?: never;
     query?: never;
     url: '/api/v1/ee/recordings/settings';
@@ -5180,7 +5185,7 @@ export type PutRecordingSettingsResponses = {
     /**
      * The caps
      */
-    200: Settings;
+    200: RecordingSettings;
 };
 
 export type PutRecordingSettingsResponse = PutRecordingSettingsResponses[keyof PutRecordingSettingsResponses];
@@ -5223,7 +5228,14 @@ export type DownloadRecordingData = {
          */
         id: number;
     };
-    query?: never;
+    query?: {
+        /**
+         * `replay` when the browser player fetches it (audited as
+         * `exec.recording.view`); otherwise it is a download
+         * (`exec.recording.download`).
+         */
+        for?: string;
+    };
     url: '/api/v1/ee/recordings/{id}/cast';
 };
 

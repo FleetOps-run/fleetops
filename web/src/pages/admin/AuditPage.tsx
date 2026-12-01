@@ -165,6 +165,7 @@ export function AuditPage() {
   const [action, setAction] = useState("");
   const [span, setSpan] = useState(0);
   const [failed, setFailed] = useState(false);
+  const [transcripts, setTranscripts] = useState(false);
   const settledAction = useSettled(action.trim(), 300);
   // The window's start is fixed when it is picked, so the query key stays put.
   const [since, setSince] = useState<number | undefined>(undefined);
@@ -174,6 +175,7 @@ export function AuditPage() {
     ...(settledAction && { action: settledAction }),
     ...(since && { since }),
     ...(failed && { failed: true }),
+    ...(transcripts && { transcripts: true }),
   };
   const filtered = Object.keys(filters).length > 0;
   const audit = useInfiniteQuery(auditQuery(filters));
@@ -196,6 +198,7 @@ export function AuditPage() {
     setSpan(0);
     setSince(undefined);
     setFailed(false);
+    setTranscripts(false);
   };
   return (
     <Page
@@ -277,6 +280,10 @@ export function AuditPage() {
           <Checkbox checked={failed} onCheckedChange={(v) => setFailed(v === true)} />
           Failures only
         </label>
+        <label className="flex h-9 items-center gap-2 text-sm">
+          <Checkbox checked={transcripts} onCheckedChange={(v) => setTranscripts(v === true)} />
+          Show session transcripts
+        </label>
         {filtered && (
           <Button type="button" variant="ghost" size="sm" className="h-9" onClick={clear}>
             <FilterX aria-hidden />
@@ -329,6 +336,7 @@ function AuditNow({ entry: e }: { entry: AuditEntry & { envName: string } }) {
         </p>
       )}
       {e.detail != null && <JsonView label="Detail" value={e.detail} />}
+      <Slot name="audit.entry" props={{ entry: e }} />
     </ObjectNow>
   );
 }

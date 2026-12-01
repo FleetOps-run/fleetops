@@ -856,7 +856,7 @@ export const putRecordingSettings = <ThrowOnError extends boolean = true>(option
 });
 
 /**
- * A recorded session (audited)
+ * A recorded session's details
  */
 export const getRecording = <ThrowOnError extends boolean = true>(options: Options<GetRecordingData, ThrowOnError>): RequestResult<GetRecordingResponses, GetRecordingErrors, ThrowOnError> => (options.client ?? client).get<GetRecordingResponses, GetRecordingErrors, ThrowOnError>({
     security: [{

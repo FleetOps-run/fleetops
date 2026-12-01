@@ -21,6 +21,9 @@ pub struct AuditQuery {
     pub since: Option<i64>,
     /// Only entries that did not succeed.
     pub failed: Option<bool>,
+    /// Include session transcript rows (`exec.transcript`), which are left
+    /// out by default unless `action` names them.
+    pub transcripts: Option<bool>,
 }
 
 #[utoipa::path(
@@ -44,6 +47,7 @@ pub async fn list(
         environment_id: q.env_id,
         since: q.since,
         failed: q.failed.unwrap_or(false),
+        transcripts: q.transcripts.unwrap_or(false),
     };
     Ok(Json(
         s.store.list_audit_filtered(limit, q.before, &f).await?,

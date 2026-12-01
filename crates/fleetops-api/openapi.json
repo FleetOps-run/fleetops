@@ -143,6 +143,15 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "name": "transcripts",
+            "in": "query",
+            "description": "Include session transcript rows (`exec.transcript`), which are left\nout by default unless `action` names them.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -2818,7 +2827,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Settings"
+                  "$ref": "#/components/schemas/RecordingSettings"
                 }
               }
             }
@@ -2850,7 +2859,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Settings"
+                "$ref": "#/components/schemas/RecordingSettings"
               }
             }
           },
@@ -2862,7 +2871,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Settings"
+                  "$ref": "#/components/schemas/RecordingSettings"
                 }
               }
             }
@@ -2891,7 +2900,7 @@
         "tags": [
           "enterprise"
         ],
-        "summary": "A recorded session (audited)",
+        "summary": "A recorded session's details",
         "operationId": "getRecording",
         "parameters": [
           {
@@ -2950,6 +2959,15 @@
             "schema": {
               "type": "integer",
               "format": "int64"
+            }
+          },
+          {
+            "name": "for",
+            "in": "query",
+            "description": "`replay` when the browser player fetches it (audited as\n`exec.recording.view`); otherwise it is a download\n(`exec.recording.download`).",
+            "required": false,
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -19061,6 +19079,28 @@
           }
         }
       },
+      "RecordingSettings": {
+        "type": "object",
+        "description": "Per-session size caps.",
+        "required": [
+          "max_bytes",
+          "transcript_max_bytes"
+        ],
+        "properties": {
+          "max_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Output bytes kept for replay.",
+            "minimum": 0
+          },
+          "transcript_max_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Transcript text bytes sent to the audit log.",
+            "minimum": 0
+          }
+        }
+      },
       "RecordingView": {
         "type": "object",
         "description": "A recorded session.",
@@ -20689,28 +20729,6 @@
               "null"
             ],
             "format": "int64"
-          }
-        }
-      },
-      "Settings": {
-        "type": "object",
-        "description": "Per-session size caps.",
-        "required": [
-          "max_bytes",
-          "transcript_max_bytes"
-        ],
-        "properties": {
-          "max_bytes": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Output bytes kept for replay.",
-            "minimum": 0
-          },
-          "transcript_max_bytes": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Transcript text bytes sent to the audit log.",
-            "minimum": 0
           }
         }
       },

@@ -18,6 +18,7 @@ import { errorMessage, toastError } from "@/lib/errors";
 import { formatAgo } from "@/lib/format";
 import { FormDialog } from "@/pages/admin/FormDialog";
 import { FrozenNotice } from "./FrozenNotice";
+import { RecordingSettings } from "./RecordingSettings";
 import {
   createSink,
   deleteSink,
@@ -324,7 +325,8 @@ function RetentionPanel({ days: current, licensed }: { days: number; licensed: b
 
 /** Admin → Audit forwarding: send the audit log to a SIEM, and keep it longer. */
 export function AuditForwardingPage() {
-  const licensed = useFeatures().includes("audit_sinks");
+  const features = useFeatures();
+  const licensed = features.includes("audit_sinks");
   const sinks = useQuery(sinksQuery).data ?? [];
   const retention = useQuery(retentionQuery);
   const [adding, setAdding] = useState(false);
@@ -361,6 +363,7 @@ export function AuditForwardingPage() {
           )}
         </Panel>
         {retention.isSuccess && <RetentionPanel key={retention.dataUpdatedAt} days={retention.data.days} licensed={licensed} />}
+        <RecordingSettings licensed={features.includes("session_recording")} />
       </div>
       {adding && <SinkDialog onClose={() => setAdding(false)} />}
     </Page>

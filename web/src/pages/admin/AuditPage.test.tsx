@@ -73,6 +73,18 @@ describe("audit log", () => {
     expect(await screen.findByRole("button", { name: "Clear filters" })).toBeInTheDocument();
   });
 
+  it("hides session transcripts unless asked", async () => {
+    const calls = mockFetch({ ...loggedIn, "GET /api/v1/audit": { json: [entry(1)] } });
+    const { screen } = renderApp("/admin/audit");
+    await waitFor(() => expect(rows(screen)).toHaveLength(1));
+    const audit = () => calls.filter((c) => c.path.startsWith("/api/v1/audit"));
+    expect(new URL(audit()[0].path, "http://x").searchParams.get("transcripts")).toBeNull();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Show session transcripts" }));
+    await waitFor(() =>
+      expect(audit().some((c) => new URL(c.path, "http://x").searchParams.get("transcripts") === "true")).toBe(true),
+    );
+  });
+
   it("links a container target to its page", async () => {
     mockFetch({ ...loggedIn, "GET /api/v1/audit": { json: [entry(1)] } });
     const { screen } = renderApp("/admin/audit");
