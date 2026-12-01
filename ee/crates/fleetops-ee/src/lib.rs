@@ -67,6 +67,9 @@ pub struct EeParts {
     pub external_auth: Arc<dyn ExternalAuth>,
     /// Enterprise sealed columns and migrations, for backups.
     pub backup_hooks: Arc<dyn fleetops_api::backup::BackupHooks>,
+    /// Records exec sessions while licensed. Call
+    /// [`recording::writer::close_interrupted`] once at startup.
+    pub session_recorder: Arc<dyn fleetops_api::recording::SessionRecorder>,
     /// What Enterprise adds to `GET /metrics`.
     pub metrics: Arc<dyn fleetops_api::metrics::MetricsExtra>,
     /// Runs scheduled and manual backups one at a time; give it to
@@ -232,6 +235,7 @@ pub async fn init_with_keys(
         token_auth: Arc::new(tokens::auth::EeTokens),
         backup_hooks: Arc::new(backup::hooks::EeBackupHooks),
         metrics: Arc::new(metrics::EeMetrics),
+        session_recorder: Arc::new(recording::EeRecorder::default()),
         backup_runner: runner,
         background: Box::pin(watch(state)),
         scan_engine,

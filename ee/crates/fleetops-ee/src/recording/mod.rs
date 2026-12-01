@@ -3,6 +3,9 @@
 pub mod cast;
 pub mod db;
 pub mod text;
+pub mod writer;
+
+pub use writer::EeRecorder;
 
 use fleetops_core::Result;
 use fleetops_store::Store;

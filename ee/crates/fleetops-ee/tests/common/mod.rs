@@ -149,7 +149,8 @@ async fn ee_app_inner(
         .with_external_auth(parts.external_auth)
         .with_token_auth(parts.token_auth)
         .with_backup_hooks(parts.backup_hooks)
-        .with_metrics_extra(parts.metrics);
+        .with_metrics_extra(parts.metrics)
+        .with_session_recorder(parts.session_recorder);
     Ee {
         router: fleetops_api::app_with(state.clone(), Router::new(), parts.routes),
         store,

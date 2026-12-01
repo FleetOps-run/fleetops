@@ -103,7 +103,18 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
             .with_external_auth(ee.external_auth)
             .with_token_auth(ee.token_auth)
             .with_backup_hooks(ee.backup_hooks)
-            .with_metrics_extra(ee.metrics);
+            .with_metrics_extra(ee.metrics)
+            .with_session_recorder(ee.session_recorder);
+        match fleetops_ee::recording::writer::close_interrupted(
+            &state.store,
+            state.config.public_url.as_deref(),
+        )
+        .await
+        {
+            Ok(0) => {}
+            Ok(n) => tracing::warn!(sessions = n, "closed recordings a stopped server left open"),
+            Err(e) => tracing::error!(error = %e, "could not close interrupted recordings"),
+        }
         tokio::spawn(fleetops_ee::backup::schedule::run(
             state.clone(),
             ee.backup_runner,
