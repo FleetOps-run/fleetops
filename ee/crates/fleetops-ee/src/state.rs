@@ -155,6 +155,7 @@ impl LicenseState {
                         Feature::Notifications,
                         Feature::AuditSinks,
                         Feature::ApiTokens,
+                        Feature::SessionRecording,
                     ] {
                         if !f.contains(&always) {
                             f.push(always);
@@ -199,6 +200,7 @@ impl Entitlements for LicenseState {
                     | Feature::Notifications
                     | Feature::AuditSinks
                     | Feature::ApiTokens
+                    | Feature::SessionRecording
             ) || l.features.contains(&feature)
         })
         .unwrap_or(false)

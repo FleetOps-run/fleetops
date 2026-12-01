@@ -69,7 +69,8 @@ async fn admin_installs_a_license_and_features_turn_on() {
             "vuln_scan",
             "notifications",
             "audit_sinks",
-            "api_tokens"
+            "api_tokens",
+            "session_recording"
         ])
     );
     let r = ee.send("GET", "/api/v1/edition", None, Some(&admin)).await;
@@ -84,7 +85,8 @@ async fn admin_installs_a_license_and_features_turn_on() {
             "vuln_scan",
             "notifications",
             "audit_sinks",
-            "api_tokens"
+            "api_tokens",
+            "session_recording"
         ])
     );
     assert!(ee.actions().await.contains(&"license.update".to_string()));
@@ -199,7 +201,8 @@ async fn delete_falls_back_to_file_then_none() {
             "vuln_scan",
             "notifications",
             "audit_sinks",
-            "api_tokens"
+            "api_tokens",
+            "session_recording"
         ]),
         "back on the file's license, which names no features"
     );

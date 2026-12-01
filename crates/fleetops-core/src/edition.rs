@@ -39,6 +39,9 @@ pub enum Feature {
     /// Personal API tokens (`/ee/tokens`) and `Authorization: Bearer`.
     /// Every active license has it.
     ApiTokens,
+    /// Terminal session recording (`/ee/recordings`). Every active license
+    /// has it.
+    SessionRecording,
 }
 
 impl Feature {
@@ -52,6 +55,7 @@ impl Feature {
         Feature::Notifications,
         Feature::AuditSinks,
         Feature::ApiTokens,
+        Feature::SessionRecording,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -65,6 +69,7 @@ impl Feature {
             Feature::Notifications => "notifications",
             Feature::AuditSinks => "audit_sinks",
             Feature::ApiTokens => "api_tokens",
+            Feature::SessionRecording => "session_recording",
         }
     }
 

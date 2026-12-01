@@ -15,6 +15,7 @@ export const FEATURE_LABELS: Record<Feature, string> = {
   notifications: "notifications",
   audit_sinks: "audit forwarding",
   api_tokens: "API tokens",
+  session_recording: "session recording",
 };
 export const SALES_URL = "https://fleetops.run/contact#sales";
 

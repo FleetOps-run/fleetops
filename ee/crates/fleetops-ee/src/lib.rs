@@ -9,6 +9,7 @@ pub mod keys;
 pub mod license;
 pub mod metrics;
 pub mod notify;
+pub mod recording;
 pub mod roles;
 pub mod routes;
 pub mod scan;
