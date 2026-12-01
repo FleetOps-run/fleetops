@@ -1,6 +1,8 @@
 //! Terminal session recording (session recording spec, Enterprise).
 
+pub mod cast;
 pub mod db;
+pub mod text;
 
 use fleetops_core::Result;
 use fleetops_store::Store;
