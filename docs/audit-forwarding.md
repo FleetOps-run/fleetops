@@ -16,6 +16,10 @@ URLs, tokens and header values are stored encrypted and never shown again (many 
 
 When you add a sink, choose where it starts: **New entries only** (the default), or **Every entry still kept**, which sends the whole audit log first.
 
+### Session transcripts
+
+With [session recording](session-recording.md), each shell session also writes `exec.transcript` entries (its screen text) and an `exec.session.end` summary. Each sink has a **Send session transcripts** switch, on by default; turn it off and the sink gets the summaries but no transcript text. Skipped transcripts don't count as a gap.
+
 ### What an entry looks like
 
 Every kind carries the same JSON the API returns from `GET /api/v1/audit`, plus `"source": "fleetops"`:

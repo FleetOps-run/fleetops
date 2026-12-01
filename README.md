@@ -189,6 +189,7 @@ There is one image, `fleets/fleetops`. Every install starts on Community. Buy a 
 | Notifications: Slack, email, Microsoft Teams, Discord, PagerDuty, webhooks | | ✓ |
 | Audit forwarding to your SIEM (syslog, Splunk, HTTPS) and retention up to 10 years | | ✓ |
 | API tokens for CI and scripts, audited by name | | ✓ |
+| Terminal session recording: replay in the browser, transcripts to your SIEM | | ✓ |
 
 Enterprise is for paying customers only: there is no free tier or trial license, since Community is already free on any number of nodes. FleetOps runs as Community until a license is installed: upload it in **Admin → License**, or start the server with `--license-file` / `FLEETOPS_LICENSE_FILE`. Licenses are checked offline. After expiry, Enterprise features keep working for 14 days, then turn off; Community features and data are never affected. A license covers a number of nodes: each Docker or Podman host is one, and a Kubernetes cluster counts its nodes. At the limit, new environments are refused; a cluster that grows past it only warns admins. Users are never limited.
 
@@ -211,6 +212,8 @@ Notifications come with any Enterprise license too: in **Admin → Notifications
 Audit forwarding comes with any Enterprise license as well. In **Admin → Audit forwarding**, every audit entry goes as it happens to syslog (UDP, TCP or TLS: rsyslog, syslog-ng, Microsoft Sentinel), Splunk's HTTP Event Collector, or any HTTPS endpoint (Datadog, Elastic, Logstash, Vector), in order and at least once; a receiver that is down gets everything it missed when it comes back. The same page keeps the audit log longer than Community's 90 days, up to 10 years. See [docs/audit-forwarding.md](docs/audit-forwarding.md).
 
 API tokens come with any Enterprise license as well. Each user creates their own on the **Account** page; a token acts as its owner over `Authorization: Bearer fo_…`, can be read-only and can expire, and every action it takes is in the audit log under its name. Admins see and revoke every token in **Admin → API tokens**. See [docs/api-tokens.md](docs/api-tokens.md).
+
+Session recording comes with any Enterprise license too. Every container and pod shell opened in FleetOps is recorded, with a notice above the terminal. From the session's entry in the audit log, an admin replays it in the browser or downloads it as an asciinema file, and its text goes to your SIEM as `exec.transcript` audit entries, which each sink can turn off. See [docs/session-recording.md](docs/session-recording.md).
 
 Everything outside `ee/` is Apache-2.0. The `ee/` directory is source-available: you may read, modify and test it, and run official builds for free on the Community plan, production included; using the Enterprise features in production needs a subscription. `make build` builds the one server, Enterprise code included; it runs as Community until a license is installed.
 
@@ -268,7 +271,7 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md). Please don't open a p
 
 ## Roadmap
 
-**Done:** core and local Docker · remote hosts through agents · Kubernetes (live lists, YAML editing, custom resources, events and metrics, suspend and resume, workload logs and exec, port-forward with `fleetops-cli`, EKS/GKE/AKS kubeconfigs) · per-environment roles with namespace scoping · Helm releases, install and upgrade · backup and restore · Compose stacks with plan, deploy and rollback, from the browser or a git repository · Enterprise audit export, teams, custom roles, single sign-on (OIDC, LDAP), scheduled backups, image vulnerability scanning, notifications, SIEM forwarding with long audit retention, and API tokens.
+**Done:** core and local Docker · remote hosts through agents · Kubernetes (live lists, YAML editing, custom resources, events and metrics, suspend and resume, workload logs and exec, port-forward with `fleetops-cli`, EKS/GKE/AKS kubeconfigs) · per-environment roles with namespace scoping · Helm releases, install and upgrade · backup and restore · Compose stacks with plan, deploy and rollback, from the browser or a git repository · Enterprise audit export, teams, custom roles, single sign-on (OIDC, LDAP), scheduled backups, image vulnerability scanning, notifications, SIEM forwarding with long audit retention, API tokens, and terminal session recording.
 
 ## Documentation
 
@@ -278,6 +281,7 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md). Please don't open a p
 - [Single sign-on](docs/sso.md): connecting Microsoft, Google, GitHub and OpenID Connect providers
 - [Security scanning](docs/security-scanning.md): image vulnerability scanning with Trivy, the patch queue, mirrors for air-gapped environments
 - [Notifications](docs/notifications.md): Slack, email, Teams, Discord, PagerDuty and webhook alerts for new CVEs
+- [Session recording](docs/session-recording.md): replaying container and pod shell sessions, transcripts in your SIEM
 - [Prometheus metrics](docs/metrics.md): scraping `/metrics` with a token
 - [Two-factor sign-in](docs/two-factor.md): authenticator app codes, recovery codes, resetting a locked-out user
 - [Development](docs/development.md): toolchain, make targets, tests and CI
