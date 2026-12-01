@@ -477,6 +477,37 @@ async fn skip_to_now_unsticks_a_sink() {
 }
 
 #[tokio::test]
+async fn skip_to_now_passes_trailing_transcripts() {
+    let f = fx().await;
+    let id = create(&f, hec("splunk")).await.json()["id"]
+        .as_i64()
+        .unwrap();
+    let mut last = 0;
+    for seq in 0..3 {
+        last =
+            f.ee.store
+                .insert_audit(&fleetops_store::NewAudit {
+                    ts: now_unix(),
+                    user_id: None,
+                    environment_id: None,
+                    action: "exec.transcript",
+                    target_type: Some("container"),
+                    target_id: Some("c1"),
+                    result: "success",
+                    detail: Some(json!({"session": 1, "seq": seq, "text": "x"})),
+                })
+                .await
+                .unwrap();
+    }
+    let r =
+        f.ee.send("POST", &format!("{BASE}/{id}/skip"), None, Some(&f.admin))
+            .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    let sink = fleetops_ee::siem::db::get(&f.ee.store, id).await.unwrap().0;
+    assert_eq!(sink.cursor, last, "skipped past the transcript rows");
+}
+
+#[tokio::test]
 async fn include_transcripts_defaults_true_and_update_keeps_it() {
     let f = fx().await;
     let r = create(&f, hec("splunk")).await;

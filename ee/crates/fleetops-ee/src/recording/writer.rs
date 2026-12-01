@@ -198,35 +198,42 @@ impl Writer {
         }
     }
 
+    /// Writes the waiting pieces as `exec.transcript` rows, in one
+    /// transaction, so a busy session commits once per flush, not per row.
     async fn write_pieces(&mut self) {
+        let mut details = Vec::new();
+        let mut added = 0u64;
         for piece in std::mem::take(&mut self.pieces) {
             if self.text_capped {
                 break;
             }
+            let seq = self.text_seq + details.len() as i64;
             let len = piece.len() as u64;
-            let detail = if self.text_total + len > self.settings.transcript_max_bytes {
+            if self.text_total + added + len > self.settings.transcript_max_bytes {
                 self.text_capped = true;
                 self.text_status.worsen(Status::Capped);
-                json!({ "session": self.session.id, "seq": self.text_seq, "capped": true })
+                details.push(json!({ "session": self.session.id, "seq": seq, "capped": true }));
             } else {
-                json!({ "session": self.session.id, "seq": self.text_seq, "text": piece })
-            };
-            match self
-                .store
-                .insert_audit(&self.row("exec.transcript", detail))
-                .await
-            {
-                Ok(_) => {
-                    self.text_seq += 1;
-                    if !self.text_capped {
-                        self.text_total += len;
-                        self.text_pending += len;
-                    }
-                }
-                Err(e) => {
-                    tracing::warn!(error = %e, session = self.session.id, "transcript row lost");
-                    self.text_status.worsen(Status::Gap);
-                }
+                added += len;
+                details.push(json!({ "session": self.session.id, "seq": seq, "text": piece }));
+            }
+        }
+        if details.is_empty() {
+            return;
+        }
+        let rows: Vec<NewAudit> = details
+            .into_iter()
+            .map(|d| self.row("exec.transcript", d))
+            .collect();
+        match self.store.insert_audit_batch(&rows).await {
+            Ok(ids) => {
+                self.text_seq += ids.len() as i64;
+                self.text_total += added;
+                self.text_pending += added;
+            }
+            Err(e) => {
+                tracing::warn!(error = %e, session = self.session.id, "transcript rows lost");
+                self.text_status.worsen(Status::Gap);
             }
         }
     }
@@ -381,22 +388,29 @@ pub async fn run(
 /// Closes sessions a stopped server left open, as `interrupted`.
 pub async fn close_interrupted(store: &Store, public_url: Option<&str>) -> Result<u64> {
     let open = db::open_sessions(store).await?;
+    let mut closed = 0;
+    // One session that cannot be closed does not keep the rest open.
     for s in &open {
         let ended = now_unix();
-        db::finish(store, s.id, ended, None, "interrupted", "interrupted").await?;
+        if let Err(e) = db::finish(store, s.id, ended, None, "interrupted", "interrupted").await {
+            tracing::error!(error = %e, session = s.id, "could not close an interrupted recording");
+            continue;
+        }
         let detail = end_detail(s, ended, None, "interrupted", "interrupted", public_url);
-        store
-            .insert_audit(&NewAudit {
-                ts: ended,
-                user_id: s.user_id,
-                environment_id: s.environment_id,
-                action: "exec.session.end",
-                target_type: Some(&s.target_type),
-                target_id: Some(&s.target_id),
-                result: "success",
-                detail: Some(detail),
-            })
-            .await?;
+        let row = NewAudit {
+            ts: ended,
+            user_id: s.user_id,
+            environment_id: s.environment_id,
+            action: "exec.session.end",
+            target_type: Some(&s.target_type),
+            target_id: Some(&s.target_id),
+            result: "success",
+            detail: Some(detail),
+        };
+        if let Err(e) = store.insert_audit(&row).await {
+            tracing::error!(error = %e, session = s.id, "failed to write audit log");
+        }
+        closed += 1;
     }
-    Ok(open.len() as u64)
+    Ok(closed)
 }

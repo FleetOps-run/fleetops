@@ -118,6 +118,33 @@ pub struct AuditFilter {
     pub transcripts: bool,
 }
 
+/// A user or environment deleted since the action began is recorded as
+/// gone (NULL), as `ON DELETE SET NULL` does for rows already written.
+async fn insert_audit_row<'e, E>(db: E, a: &NewAudit<'_>) -> Result<i64>
+where
+    E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
+{
+    let token = credential();
+    sqlx::query_scalar(
+        "INSERT INTO audit_log (ts, user_id, environment_id, action, target_type, target_id, result, detail, token_id, token_name)
+         VALUES (?, (SELECT id FROM users WHERE id = ?), (SELECT id FROM environments WHERE id = ?),
+                 ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+    )
+    .bind(a.ts)
+    .bind(a.user_id)
+    .bind(a.environment_id)
+    .bind(a.action)
+    .bind(a.target_type)
+    .bind(a.target_id)
+    .bind(a.result)
+    .bind(a.detail.as_ref().map(Value::to_string))
+    .bind(token.as_ref().map(|t| t.0))
+    .bind(token.map(|t| t.1))
+    .fetch_one(db)
+    .await
+    .map_err(db_err)
+}
+
 impl Store {
     /// The id of every audit entry written from now on; a slow reader skips ahead.
     pub fn audit_feed(&self) -> tokio::sync::broadcast::Receiver<i64> {
@@ -125,36 +152,34 @@ impl Store {
     }
 
     pub async fn insert_audit(&self, a: &NewAudit<'_>) -> Result<i64> {
-        let id = self.insert_audit_row(a).await?;
+        let id = insert_audit_row(&self.pool, a).await?;
         // Nobody listening is not an error.
         let _ = self.audit_tx.send(id);
         Ok(id)
     }
 
-    async fn insert_audit_row(&self, a: &NewAudit<'_>) -> Result<i64> {
-        let token = credential();
-        sqlx::query_scalar(
-            "INSERT INTO audit_log (ts, user_id, environment_id, action, target_type, target_id, result, detail, token_id, token_name)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
-        )
-        .bind(a.ts)
-        .bind(a.user_id)
-        .bind(a.environment_id)
-        .bind(a.action)
-        .bind(a.target_type)
-        .bind(a.target_id)
-        .bind(a.result)
-        .bind(a.detail.as_ref().map(Value::to_string))
-        .bind(token.as_ref().map(|t| t.0))
-        .bind(token.map(|t| t.1))
-        .fetch_one(&self.pool)
-        .await
-        .map_err(db_err)
+    /// Several rows in one transaction (all or none), announced once
+    /// committed. For writers that would otherwise commit row by row.
+    pub async fn insert_audit_batch(&self, rows: &[NewAudit<'_>]) -> Result<Vec<i64>> {
+        let mut tx = self.pool.begin().await.map_err(db_err)?;
+        let mut ids = Vec::with_capacity(rows.len());
+        for a in rows {
+            ids.push(insert_audit_row(&mut *tx, a).await?);
+        }
+        tx.commit().await.map_err(db_err)?;
+        for id in &ids {
+            let _ = self.audit_tx.send(*id);
+        }
+        Ok(ids)
     }
 
+    /// Every entry, newest first, below `before_id` (transcripts included).
     pub async fn list_audit(&self, limit: i64, before_id: Option<i64>) -> Result<Vec<AuditEntry>> {
-        self.list_audit_filtered(limit, before_id, &AuditFilter::default())
-            .await
+        let all = AuditFilter {
+            transcripts: true,
+            ..AuditFilter::default()
+        };
+        self.list_audit_filtered(limit, before_id, &all).await
     }
 
     /// Newest first, below `before_id`, keeping only what `f` matches.
@@ -315,5 +340,60 @@ mod credential_tests {
         let get = |id| rows.iter().find(|r| r.id == id).unwrap();
         assert_eq!(get(tagged).token_name.as_deref(), Some("ci"));
         assert_eq!(get(plain).token_name, None);
+    }
+}
+
+#[cfg(test)]
+mod writer_tests {
+    use crate::{NewAudit, Store};
+
+    fn new(action: &str, user: Option<i64>, env: Option<i64>) -> NewAudit<'_> {
+        NewAudit {
+            ts: 1,
+            user_id: user,
+            environment_id: env,
+            action,
+            target_type: None,
+            target_id: None,
+            result: "success",
+            detail: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn a_gone_user_or_environment_still_gets_its_row() {
+        let s = Store::in_memory().await.unwrap();
+        let id = s
+            .insert_audit(&new("exec.session.end", Some(999), Some(999)))
+            .await
+            .unwrap();
+        let row = s.list_audit(1, None).await.unwrap().remove(0);
+        assert_eq!((row.id, row.user_id, row.environment_id), (id, None, None));
+    }
+
+    #[tokio::test]
+    async fn list_audit_is_every_row_including_transcripts() {
+        let s = Store::in_memory().await.unwrap();
+        let id = s
+            .insert_audit(&new("exec.transcript", None, None))
+            .await
+            .unwrap();
+        assert_eq!(s.list_audit(1, None).await.unwrap()[0].id, id);
+    }
+
+    #[tokio::test]
+    async fn batch_inserts_in_order_and_announces_each() {
+        let s = Store::in_memory().await.unwrap();
+        let mut rx = s.audit_feed();
+        let ids = s
+            .insert_audit_batch(&[new("a", None, None), new("b", Some(999), None)])
+            .await
+            .unwrap();
+        assert_eq!(ids.len(), 2);
+        assert!(ids[0] < ids[1]);
+        assert_eq!(rx.recv().await.unwrap(), ids[0]);
+        assert_eq!(rx.recv().await.unwrap(), ids[1]);
+        let rows = s.list_audit(2, None).await.unwrap();
+        assert_eq!(rows[0].action, "b");
     }
 }

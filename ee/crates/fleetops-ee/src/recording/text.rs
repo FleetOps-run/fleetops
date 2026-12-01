@@ -2,8 +2,22 @@
 //! returns and backspaces applied, cut into pieces small enough for any
 //! sink (syslog's 8 KB entry cap, after JSON wrapping).
 
-/// The most bytes of text in one `exec.transcript` row.
+/// The most bytes of text in one `exec.transcript` row, measured as JSON
+/// escapes it, so a row stays under syslog's 8 KB with its envelope.
 pub const PIECE: usize = 6_144;
+
+/// A control string (OSC, DCS, ...) longer than this is not one: give up
+/// on it so the text after it is not lost.
+const STR_MAX: usize = 4_096;
+
+/// Bytes `c` takes inside a JSON string.
+fn cost(c: char) -> usize {
+    match c {
+        '"' | '\\' | '\n' | '\r' | '\t' | '\x08' | '\x0c' => 2,
+        c if (c as u32) < 0x20 => 6,
+        c => c.len_utf8(),
+    }
+}
 
 /// Turns a byte stream into UTF-8 text across calls: an incomplete
 /// sequence at the end waits for the next call; invalid bytes become
@@ -54,9 +68,10 @@ enum State {
     EscInter,
     /// ESC [ ... until a final byte (0x40-0x7E).
     Csi,
-    /// OSC, DCS, SOS, PM or APC: until BEL or ESC \.
+    /// OSC, DCS, SOS, PM or APC: until BEL or ESC \\ (any other ESC ends
+    /// it too and starts a new sequence, as terminals do).
     Str,
-    /// ESC inside a string: `\` ends it.
+    /// ESC inside a string.
     StrEsc,
 }
 
@@ -66,9 +81,13 @@ pub struct Transcript {
     /// The current line and the cursor in it, in chars.
     line: Vec<char>,
     col: usize,
+    /// Escaped size of `line` (see [`cost`]).
     line_bytes: usize,
-    /// Finished lines not yet handed out.
+    /// Finished lines not yet handed out, and their escaped size.
     pending: String,
+    pending_cost: usize,
+    /// Chars inside the current control string.
+    str_len: usize,
 }
 
 impl Default for Transcript {
@@ -86,6 +105,8 @@ impl Transcript {
             col: 0,
             line_bytes: 0,
             pending: String::new(),
+            pending_cost: 0,
+            str_len: 0,
         }
     }
 
@@ -96,7 +117,7 @@ impl Transcript {
             self.char(c);
         }
         let mut out = Vec::new();
-        while self.pending.len() >= PIECE {
+        while self.pending_cost >= PIECE {
             out.push(self.cut());
         }
         out
@@ -119,24 +140,35 @@ impl Transcript {
     }
 
     fn cut(&mut self) -> String {
-        if self.pending.len() <= PIECE {
+        if self.pending_cost <= PIECE {
+            self.pending_cost = 0;
             return std::mem::take(&mut self.pending);
         }
-        let mut at = PIECE;
-        while !self.pending.is_char_boundary(at) {
-            at -= 1;
+        // The longest prefix within PIECE escaped bytes, ending at a line
+        // end when there is one.
+        let mut at = 0;
+        let mut used = 0;
+        for (i, c) in self.pending.char_indices() {
+            if used + cost(c) > PIECE {
+                break;
+            }
+            used += cost(c);
+            at = i + c.len_utf8();
         }
         if let Some(nl) = self.pending[..at].rfind('\n') {
             at = nl + 1;
         }
         let rest = self.pending.split_off(at);
+        self.pending_cost = rest.chars().map(cost).sum();
         std::mem::replace(&mut self.pending, rest)
     }
 
     fn end_line(&mut self, newline: bool) {
         self.pending.extend(self.line.drain(..));
+        self.pending_cost += self.line_bytes;
         if newline {
             self.pending.push('\n');
+            self.pending_cost += cost('\n');
         }
         self.col = 0;
         self.line_bytes = 0;
@@ -144,12 +176,12 @@ impl Transcript {
 
     fn put(&mut self, c: char) {
         if self.col < self.line.len() {
-            self.line_bytes -= self.line[self.col].len_utf8();
+            self.line_bytes -= cost(self.line[self.col]);
             self.line[self.col] = c;
         } else {
             self.line.push(c);
         }
-        self.line_bytes += c.len_utf8();
+        self.line_bytes += cost(c);
         self.col += 1;
         // A line with no end in sight goes out as it is.
         if self.line_bytes >= PIECE {
@@ -158,6 +190,15 @@ impl Transcript {
     }
 
     fn char(&mut self, c: char) {
+        // CAN and SUB cancel any sequence.
+        if matches!(c, '\x18' | '\x1a') {
+            self.state = State::Normal;
+            return;
+        }
+        // ESC in a string ends it; anything but `\\` then starts a new one.
+        if self.state == State::StrEsc && c != '\\' {
+            self.state = State::Esc;
+        }
         self.state = match (self.state, c) {
             (State::Normal, '\x1b') => State::Esc,
             (State::Normal, '\n') => {
@@ -172,7 +213,7 @@ impl Transcript {
                 if self.col > 0 {
                     self.col -= 1;
                     let gone = self.line.remove(self.col);
-                    self.line_bytes -= gone.len_utf8();
+                    self.line_bytes -= cost(gone);
                 }
                 State::Normal
             }
@@ -186,16 +227,25 @@ impl Transcript {
                 State::Normal
             }
             (State::Esc, '[') => State::Csi,
-            (State::Esc, ']' | 'P' | 'X' | '^' | '_') => State::Str,
+            (State::Esc, ']' | 'P' | 'X' | '^' | '_') => {
+                self.str_len = 0;
+                State::Str
+            }
             (State::Esc, '\x20'..='\x2f') => State::EscInter,
             (State::Esc | State::EscInter, _) => State::Normal,
             (State::Csi, '\x40'..='\x7e') => State::Normal,
             (State::Csi, _) => State::Csi,
             (State::Str, '\x07') => State::Normal,
             (State::Str, '\x1b') => State::StrEsc,
-            (State::Str, _) => State::Str,
-            (State::StrEsc, '\\') => State::Normal,
-            (State::StrEsc, _) => State::Str,
+            (State::Str, _) => {
+                self.str_len += 1;
+                if self.str_len > STR_MAX {
+                    State::Normal
+                } else {
+                    State::Str
+                }
+            }
+            (State::StrEsc, _) => State::Normal,
         };
     }
 }
@@ -289,5 +339,46 @@ mod tests {
             "a piece over {PIECE}"
         );
         assert_eq!(pieces.concat(), input);
+    }
+
+    #[test]
+    fn unterminated_dcs_ends_at_the_next_escape() {
+        let mut t = Transcript::new();
+        assert_eq!(
+            all(&mut t, &[b"\x1bP", b"\x1b[0mrm -rf /tmp/x\n"]),
+            "rm -rf /tmp/x\n"
+        );
+    }
+
+    #[test]
+    fn can_aborts_a_string() {
+        let mut t = Transcript::new();
+        assert_eq!(all(&mut t, &[b"\x1b]0;title\x18after\n"]), "after\n");
+    }
+
+    #[test]
+    fn a_runaway_string_gives_up() {
+        let mut t = Transcript::new();
+        let mut junk = b"\x1b]".to_vec();
+        junk.extend(std::iter::repeat_n(b'j', 5_000));
+        let text = all(&mut t, &[&junk, b"\nvisible\n"]);
+        assert!(text.ends_with("visible\n"), "{text:?}");
+    }
+
+    #[test]
+    fn pieces_fit_after_json_escaping() {
+        let mut t = Transcript::new();
+        let line = format!("{}\n", r#"{"k":"C:\\dir\\"}"#.repeat(40));
+        let mut pieces = Vec::new();
+        for _ in 0..50 {
+            pieces.extend(t.feed(line.as_bytes()));
+        }
+        pieces.extend(t.finish());
+        assert!(pieces.len() > 1);
+        for p in &pieces {
+            let escaped = serde_json::to_string(p).unwrap().len();
+            assert!(escaped <= PIECE + 2, "{escaped} escaped bytes");
+        }
+        assert_eq!(pieces.concat(), line.repeat(50));
     }
 }

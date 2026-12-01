@@ -369,3 +369,80 @@ async fn replay_url_uses_public_url() {
         format!("{PUBLIC_URL}/admin/recordings/{}", end["session"])
     );
 }
+
+#[tokio::test]
+async fn end_on_a_full_channel_keeps_the_exit_code() {
+    let ee = licensed(ApiConfig::default()).await;
+    let audit_id = start_row(&ee.store).await;
+    let (h, rx, dropped) = RecordingHandle::new(1);
+    let session = db::create(
+        &ee.store,
+        &SessionStart {
+            audit_id,
+            user_id: 1,
+            environment_id: 1,
+            target_type: "container",
+            target_id: "c1".into(),
+            container: None,
+            command: vec![],
+            cols: 80,
+            rows: 24,
+            started_at: 0,
+        },
+    )
+    .await
+    .unwrap();
+    h.output(b"bye\n");
+    h.end(Some(3));
+    drop(h);
+    let start = db::get(&ee.store, session).await.unwrap().unwrap();
+    writer::run(
+        ee.store.clone(),
+        None,
+        start,
+        rx,
+        dropped,
+        Settings::default(),
+        FLUSH,
+    )
+    .await;
+    let end = end_row(&ee.store).await;
+    assert_eq!(end["exit_code"], 3);
+    assert_eq!(end["status"], "complete", "nothing was lost");
+}
+
+#[tokio::test]
+async fn user_deleted_mid_session_still_gets_its_summary() {
+    let ee = licensed(ApiConfig::default()).await;
+    let admin = ee.login("admin").await;
+    let uid = ee.user(&admin, "mallory").await.json()["id"]
+        .as_i64()
+        .unwrap();
+    let audit_id = start_row(&ee.store).await;
+    let h = EeRecorder::new(FLUSH)
+        .start(
+            &ee.state,
+            SessionStart {
+                audit_id,
+                user_id: uid,
+                environment_id: 1,
+                target_type: "container",
+                target_id: "c1".into(),
+                container: None,
+                command: vec!["sh".into()],
+                cols: 80,
+                rows: 24,
+                started_at: fleetops_core::now_unix(),
+            },
+        )
+        .await
+        .unwrap();
+    h.output(b"$ whoami\nmallory\n");
+    ee.store.delete_user(uid).await.unwrap();
+    h.output(b"$ exit\n");
+    h.end(Some(0));
+    let end = end_row(&ee.store).await;
+    assert_eq!(end["transcript_status"], "complete");
+    let ts = rows(&ee.store, "exec.transcript").await;
+    assert_eq!(transcript(&ts), "$ whoami\nmallory\n$ exit\n");
+}

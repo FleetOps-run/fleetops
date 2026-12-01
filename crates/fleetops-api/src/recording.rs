@@ -18,6 +18,9 @@ use tokio::sync::mpsc;
 /// Events one session's channel holds before output counts as dropped.
 pub const CHANNEL: usize = 1024;
 
+/// How long the end of a session waits for room in a full channel.
+const END_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
+
 /// What a recording knows about its session when it starts.
 #[derive(Debug, Clone)]
 pub struct SessionStart {
@@ -87,8 +90,17 @@ impl RecordingHandle {
         self.send(RecEvent::Resize { cols, rows }, 0);
     }
 
+    /// The process exited. The shell is done, so unlike output this may wait
+    /// for room (in the background, briefly): a busy recorder still learns
+    /// the exit code, and nothing is counted as lost.
     pub fn end(&self, exit_code: Option<i64>) {
-        self.send(RecEvent::End { exit_code }, 0);
+        let ev = (Instant::now(), RecEvent::End { exit_code });
+        if let Err(mpsc::error::TrySendError::Full(ev)) = self.tx.try_send(ev) {
+            let tx = self.tx.clone();
+            tokio::spawn(async move {
+                let _ = tokio::time::timeout(END_WAIT, tx.send(ev)).await;
+            });
+        }
     }
 }
 
