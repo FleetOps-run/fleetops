@@ -6,7 +6,7 @@ import { mockFetch } from "@/test/fetch";
 import { ADMIN, loggedIn, renderApp } from "@/test/app";
 import type { Catalog, RoleSummary } from "./roles";
 
-const BOB: User = { id: 2, username: "bob", role: "user", created_at: 0, updated_at: 0 };
+const BOB: User = { id: 2, username: "bob", role: "user", created_at: 0, updated_at: 0, two_factor: false };
 const DEPLOYER: RoleSummary = {
   id: 5,
   name: "Deployer",

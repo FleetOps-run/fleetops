@@ -21,7 +21,7 @@ use utoipa::ToSchema;
 
 pub const FORMAT: u32 = 1;
 /// Short-lived rows a restore has no use for.
-pub const EXCLUDED_TABLES: &[&str] = &["sessions", "ee_sso_states"];
+pub const EXCLUDED_TABLES: &[&str] = &["sessions", "login_challenges", "ee_sso_states"];
 const MANIFEST: &str = "manifest.json";
 const DB: &str = "fleetops.db";
 const MAX_MANIFEST: u64 = 1024 * 1024;

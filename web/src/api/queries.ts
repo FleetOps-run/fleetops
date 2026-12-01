@@ -71,6 +71,7 @@ export const keys = {
   version: ["system", "version"] as const,
   me: ["auth", "me"] as const,
   sessions: ["auth", "sessions"] as const,
+  twoFactor: ["auth", "two-factor"] as const,
   envs: ["envs"] as const,
   users: ["users"] as const,
   userAccess: (id: number) => ["users", id, "access"] as const,

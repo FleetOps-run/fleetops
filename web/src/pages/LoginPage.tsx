@@ -1,11 +1,11 @@
-import { LogIn } from "lucide-react";
+import { KeyRound, LogIn } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
 import { setCsrfToken } from "@/api/client";
 import { keys } from "@/api/queries";
-import { getAuthProviders, login } from "@/api/gen/sdk.gen";
-import type { LoginProvider } from "@/api/gen/types.gen";
+import { getAuthProviders, login, loginWithCode } from "@/api/gen/sdk.gen";
+import type { LoginProvider, SessionInfo } from "@/api/gen/types.gen";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -58,18 +58,81 @@ export function LoginPage() {
   // Cleared here rather than on the way out, where it would refetch the
   // pages still on screen, whose 401s would send the tab here again.
   useEffect(() => qc.clear(), [qc]);
+  // Set when the password was right and the account wants a two-factor code.
+  const [challenge, setChallenge] = useState<string | null>(null);
+  const [code, setCode] = useState("");
+  const signedIn = (session: SessionInfo) => {
+    setCsrfToken(session.csrf_token);
+    qc.setQueryData(keys.me, session);
+    void navigate({ to: redirect ?? "/" });
+  };
   const m = useMutation({
     mutationFn: async () => (await login({ body: { username, password } })).data,
-    onSuccess: (session) => {
-      setCsrfToken(session.csrf_token);
-      qc.setQueryData(keys.me, session);
-      void navigate({ to: redirect ?? "/" });
+    onSuccess: (r) => {
+      if ("challenge" in r) {
+        setChallenge(r.challenge);
+        setCode("");
+      } else {
+        signedIn(r);
+      }
     },
+  });
+  const c = useMutation({
+    mutationFn: async () => (await loginWithCode({ body: { challenge: challenge ?? "", code } })).data,
+    onSuccess: signedIn,
   });
   const submit = (e: FormEvent) => {
     e.preventDefault();
     m.mutate();
   };
+  const submitCode = (e: FormEvent) => {
+    e.preventDefault();
+    c.mutate();
+  };
+  const startOver = () => {
+    setChallenge(null);
+    setPassword("");
+    c.reset();
+  };
+
+  if (challenge) {
+    return (
+      <AuthLayout title="Enter your code">
+        <form onSubmit={submitCode} className="grid gap-4">
+          <p className="text-sm text-muted-foreground">
+            Open your authenticator app and enter the 6-digit code for FleetOps. Lost it? Enter one of your recovery codes
+            instead.
+          </p>
+          <div className="grid gap-2">
+            <Label htmlFor="code">Code</Label>
+            <Input
+              id="code"
+              autoComplete="one-time-code"
+              autoFocus
+              required
+              maxLength={32}
+              spellCheck={false}
+              className="font-mono"
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+            />
+          </div>
+          <FormError message={c.error ? errorMessage(c.error) : null} />
+          <Button type="submit" disabled={c.isPending}>
+            <KeyRound aria-hidden />
+            {c.isPending ? "Checking…" : "Continue"}
+          </Button>
+          <button
+            type="button"
+            className="justify-self-center text-sm text-muted-foreground underline-offset-4 hover:underline"
+            onClick={startOver}
+          >
+            Start over
+          </button>
+        </form>
+      </AuthLayout>
+    );
+  }
   const returnTo = encodeURIComponent(redirect ?? "/");
   // An LDAP directory signs in on the password form, not through a button.
   const buttons = providers?.filter((p) => p.kind !== "ldap") ?? null;

@@ -15,6 +15,7 @@ pub mod swarm_agents;
 pub mod swarm_protect;
 pub mod swarm_write;
 pub mod tasks;
+pub mod two_factor;
 pub mod users;
 pub mod version;
 
@@ -55,6 +56,13 @@ pub fn api() -> OpenApiRouter<AppState> {
         .routes(routes!(auth::list_sessions))
         .routes(routes!(auth::revoke_session))
         .routes(routes!(auth::change_password))
+        .routes(routes!(two_factor::login_code))
+        .routes(routes!(two_factor::status))
+        .routes(routes!(two_factor::setup))
+        .routes(routes!(two_factor::enable))
+        .routes(routes!(two_factor::disable))
+        .routes(routes!(two_factor::recovery_codes))
+        .routes(routes!(two_factor::reset))
         .routes(routes!(users::list, users::create))
         .routes(routes!(users::update, users::remove))
         .routes(routes!(access::list_user))

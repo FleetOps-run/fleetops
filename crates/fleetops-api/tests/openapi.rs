@@ -12,7 +12,7 @@ use std::collections::BTreeSet;
 
 const METHODS: [&str; 5] = ["get", "post", "put", "patch", "delete"];
 /// Documented operations; update when adding or removing a route.
-const OPERATIONS: usize = 165;
+const OPERATIONS: usize = 172;
 
 fn operations() -> Vec<(&'static str, &'static str, &'static Value)> {
     let mut out = Vec::new();
@@ -122,6 +122,8 @@ fn mutations_need_a_session_and_a_csrf_token_and_reads_a_session() {
         "stageSetupBackup",
         "restoreSetupBackup",
         "login",
+        // The challenge from the password step is the credential.
+        "loginWithCode",
         // Git hosts call it; the stack's webhook secret is the credential.
         "stackWebhook",
     ];
@@ -287,8 +289,7 @@ fn checker_rejects_mismatched_traffic() {
         .unwrap_err()
         .contains("documented as application/json"));
 
-    let user =
-        json!({"id": 2, "username": "bob", "role": "user", "created_at": 1, "updated_at": 1});
+    let user = json!({"id": 2, "username": "bob", "role": "user", "created_at": 1, "updated_at": 1, "two_factor": false});
     let request = json!({"username": "bob", "password": "long-enough", "role": "superuser"});
     let mut x = exchange("POST", "/api/v1/users", 201, &user);
     x.request = Some(&request);

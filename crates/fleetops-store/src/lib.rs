@@ -14,6 +14,7 @@ mod stack_files;
 mod stacks;
 mod stacks_git;
 mod swarm;
+mod two_factor;
 mod users;
 
 pub use access::BindingRecord;
@@ -28,6 +29,7 @@ pub use stack_files::{RevisionFile, StoredFile};
 pub use stacks::{Builds, BuiltImage, Draft, RevisionRecord, StackRecord, STACK_REVISIONS_KEPT};
 pub use stacks_git::{GitRecord, GitSettings, KeyChange, TokenChange};
 pub use swarm::{KeyMatch, SwarmAgentRecord, SwarmCluster};
+pub use two_factor::{LoginChallenge, Totp};
 
 use fleetops_core::{Error, Result};
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};

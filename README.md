@@ -257,7 +257,7 @@ Run `fleetops --help` to see the full list.
 
 To report a vulnerability, see [SECURITY.md](SECURITY.md). Please don't open a public issue.
 
-- **Authentication.** All Docker and Kubernetes routes need a signed-in session, and mutations also need the `X-CSRF-Token` header. Passwords are hashed with argon2id, only hashes of session tokens are stored, and failed logins are rate-limited.
+- **Authentication.** All Docker and Kubernetes routes need a signed-in session, and mutations also need the `X-CSRF-Token` header. Passwords are hashed with argon2id, only hashes of session tokens are stored, and failed logins are rate-limited. Each user can turn on two-factor sign-in with an authenticator app on their **Account** page ([docs/two-factor.md](docs/two-factor.md)).
 - **Cookies.** Session cookies are `HttpOnly` and `SameSite=Strict`, and `Secure` over TLS. Sessions expire after 7 days idle or 30 days in total.
 - **Headers.** Responses send a strict CSP, `frame-ancestors 'none'`, `X-Content-Type-Options` and `Referrer-Policy`, and HSTS when you enable it.
 - **Secret masking is display-only.** The API returns values unredacted, and anyone with access can reveal them.
@@ -279,6 +279,7 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md). Please don't open a p
 - [Security scanning](docs/security-scanning.md): image vulnerability scanning with Trivy, the patch queue, mirrors for air-gapped environments
 - [Notifications](docs/notifications.md): Slack, email, Teams, Discord, PagerDuty and webhook alerts for new CVEs
 - [Prometheus metrics](docs/metrics.md): scraping `/metrics` with a token
+- [Two-factor sign-in](docs/two-factor.md): authenticator app codes, recovery codes, resetting a locked-out user
 - [Development](docs/development.md): toolchain, make targets, tests and CI
 - [Architecture](docs/architecture.md): crates, request pipeline, agent tunnel, REST API and websocket protocol
 

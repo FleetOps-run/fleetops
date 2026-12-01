@@ -6,7 +6,7 @@ import type { SessionInfo } from "@/api/gen/types.gen";
 
 export const ADMIN: SessionInfo = {
   csrf_token: "csrf-1",
-  user: { id: 1, username: "admin", role: "admin", created_at: 0, updated_at: 0 },
+  user: { id: 1, username: "admin", role: "admin", created_at: 0, updated_at: 0, two_factor: false },
 };
 
 export const ENVS = [{ id: 1, name: "local", kind: "docker-local", url: "unix:///var/run/docker.sock", created_at: 0, updated_at: 0 }];
@@ -15,6 +15,7 @@ export const ENVS = [{ id: 1, name: "local", kind: "docker-local", url: "unix://
 export const loggedIn = {
   "GET /api/v1/auth/status": { json: { setup_required: false, setup_open: false } },
   "GET /api/v1/auth/me": { json: ADMIN },
+  "GET /api/v1/auth/two-factor": { json: { enabled: false, recovery_codes_left: 0 } },
   "GET /api/v1/edition": { json: { edition: "community", features: [] } },
   "GET /api/v1/envs": { json: ENVS },
   "GET /api/v1/envs/local/status": { json: { state: "up", version: { kind: "docker", version: "29.5.2", api_version: "1.52", os: "linux", arch: "arm64" } } },

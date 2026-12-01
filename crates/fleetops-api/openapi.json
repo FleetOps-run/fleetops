@@ -205,6 +205,60 @@
               }
             }
           },
+          "202": {
+            "description": "The password was right; the account needs a two-factor code next (`POST /auth/login/code`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TwoFactorChallenge"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error: `{code, message, request_id}`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    },
+    "/api/v1/auth/login/code": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Finish signing in with a two-factor code",
+        "operationId": "loginWithCode",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CodeLogin"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Signed in; the session cookie is set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionInfo"
+                }
+              }
+            }
+          },
           "default": {
             "description": "Error: `{code, message, request_id}`",
             "content": {
@@ -601,6 +655,215 @@
         },
         "security": [
           {}
+        ]
+      }
+    },
+    "/api/v1/auth/two-factor": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Whether you sign in with a two-factor code",
+        "operationId": "getTwoFactor",
+        "responses": {
+          "200": {
+            "description": "Two-factor sign-in state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TwoFactorStatus"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error: `{code, message, request_id}`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/auth/two-factor/disable": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Turn two-factor sign-in off",
+        "operationId": "disableTwoFactor",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Code"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Off"
+          },
+          "default": {
+            "description": "Error: `{code, message, request_id}`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "csrf": [],
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/auth/two-factor/enable": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Confirm the app with a code and turn two-factor sign-in on",
+        "description": "Your other sessions are signed out.",
+        "operationId": "enableTwoFactor",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Code"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "On; the recovery codes, shown once",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryCodes"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error: `{code, message, request_id}`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "csrf": [],
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/auth/two-factor/recovery-codes": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Replace your recovery codes",
+        "description": "The old codes stop working.",
+        "operationId": "renewRecoveryCodes",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Code"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The new codes, shown once",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryCodes"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error: `{code, message, request_id}`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "csrf": [],
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/auth/two-factor/setup": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Start setting up an authenticator app",
+        "operationId": "setupTwoFactor",
+        "responses": {
+          "200": {
+            "description": "A new secret, not on until confirmed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TwoFactorSetup"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error: `{code, message, request_id}`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "csrf": [],
+            "session": []
+          }
         ]
       }
     },
@@ -13127,6 +13390,49 @@
         ]
       }
     },
+    "/api/v1/users/{id}/two-factor": {
+      "delete": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Turn off a user's two-factor sign-in",
+        "description": "For a user who lost their authenticator and recovery codes; they sign in with the password alone and can set it up again.",
+        "operationId": "resetUserTwoFactor",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "User id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Off"
+          },
+          "default": {
+            "description": "Error: `{code, message, request_id}`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "csrf": [],
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/v1/ws": {
       "get": {
         "tags": [
@@ -14044,6 +14350,34 @@
           }
         ],
         "description": "A text frame from the client. Exec stdin may also arrive as a binary\nframe of `[u32 sub id, big-endian][bytes]`."
+      },
+      "Code": {
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Six digits from the authenticator app, or an unused recovery code."
+          }
+        }
+      },
+      "CodeLogin": {
+        "type": "object",
+        "required": [
+          "challenge",
+          "code"
+        ],
+        "properties": {
+          "challenge": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "description": "Six digits from the authenticator app, or an unused recovery code."
+          }
+        }
       },
       "ComposeActionName": {
         "type": "string",
@@ -18498,6 +18832,21 @@
           }
         }
       },
+      "RecoveryCodes": {
+        "type": "object",
+        "required": [
+          "codes"
+        ],
+        "properties": {
+          "codes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Shown once; each works once in place of an app code."
+          }
+        }
+      },
       "RecreateResult": {
         "type": "object",
         "required": [
@@ -21567,6 +21916,62 @@
           }
         }
       },
+      "TwoFactorChallenge": {
+        "type": "object",
+        "required": [
+          "challenge",
+          "expires_at"
+        ],
+        "properties": {
+          "challenge": {
+            "type": "string",
+            "description": "Sent back with the code to `POST /auth/login/code`."
+          },
+          "expires_at": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "TwoFactorSetup": {
+        "type": "object",
+        "required": [
+          "secret",
+          "uri",
+          "qr_svg"
+        ],
+        "properties": {
+          "qr_svg": {
+            "type": "string",
+            "description": "The link as a QR code, an SVG document."
+          },
+          "secret": {
+            "type": "string",
+            "description": "The secret, base32, for typing into an app by hand."
+          },
+          "uri": {
+            "type": "string",
+            "description": "The `otpauth://` link the QR code holds."
+          }
+        }
+      },
+      "TwoFactorStatus": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "recovery_codes_left"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "recovery_codes_left": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Unused recovery codes; 0 while off."
+          }
+        }
+      },
       "UninstallBody": {
         "type": "object",
         "required": [
@@ -21759,7 +22164,8 @@
           "username",
           "role",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "two_factor"
         ],
         "properties": {
           "created_at": {
@@ -21787,6 +22193,10 @@
               "null"
             ],
             "description": "The single sign-on connection that manages this user (Enterprise);\nfilled by the users routes only."
+          },
+          "two_factor": {
+            "type": "boolean",
+            "description": "Signing in also takes a code from an authenticator app."
           },
           "updated_at": {
             "type": "integer",

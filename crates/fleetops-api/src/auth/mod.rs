@@ -5,6 +5,7 @@ pub mod limiter;
 pub mod password;
 pub mod setup;
 pub mod token;
+pub mod totp;
 
 pub use crate::routes::auth::start_session;
 

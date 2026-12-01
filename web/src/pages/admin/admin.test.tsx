@@ -5,7 +5,7 @@ import type { User } from "@/api/gen/types.gen";
 import { json, mockFetch } from "@/test/fetch";
 import { ADMIN, ENVS, KUBE_ENV, loggedIn, openRowMenu, pickRowMenu, renderApp } from "@/test/app";
 
-const BOB: User = { id: 2, username: "bob", role: "user", created_at: 1_790_000_000, updated_at: 0 };
+const BOB: User = { id: 2, username: "bob", role: "user", created_at: 1_790_000_000, updated_at: 0, two_factor: false };
 const routes = { ...loggedIn, "GET /api/v1/users": { json: [ADMIN.user, BOB] } };
 
 const row = (screen: typeof import("@testing-library/react").screen, name: string) =>
@@ -129,6 +129,24 @@ describe("users", () => {
     await pickRowMenu("bob", "Enable");
     await waitFor(() => expect(row(screen, "bob")).not.toHaveTextContent("disabled"));
     expect(calls.filter((c) => c.method === "PATCH").map((c) => c.body)).toEqual([{ disabled: true }, { disabled: false }]);
+  });
+
+  it("turns off a user's two-factor sign-in after confirming", async () => {
+    let bob: User = { ...BOB, two_factor: true };
+    const calls = mockFetch({
+      ...routes,
+      "GET /api/v1/users": () => json(200, [ADMIN.user, bob]),
+      "DELETE /api/v1/users/2/two-factor": () => ((bob = { ...bob, two_factor: false }), new Response(null, { status: 204 })),
+    });
+    const { screen } = renderApp("/admin/users");
+    await waitFor(() => expect(row(screen, "bob")).toHaveTextContent("2FA"));
+    expect(within(await openRowMenu("admin")).queryByRole("menuitem", { name: "Turn off two-factor" })).toBeNull();
+    await userEvent.keyboard("{Escape}");
+    await pickRowMenu("bob", "Turn off two-factor");
+    const dialog = await screen.findByRole("dialog", { name: "Turn off two-factor sign-in for bob?" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Turn off" }));
+    await waitFor(() => expect(row(screen, "bob")).not.toHaveTextContent("2FA"));
+    expect(calls.some((c) => c.method === "DELETE" && c.path === "/api/v1/users/2/two-factor")).toBe(true);
   });
 
   it("refuses to delete the last admin with the server's reason", async () => {

@@ -6,8 +6,8 @@ import { mockFetch } from "@/test/fetch";
 import { ADMIN, loggedIn, renderApp, openRowMenu, pickRowMenu } from "@/test/app";
 import type { TeamDetail, TeamSummary } from "./teams";
 
-const BOB: User = { id: 2, username: "bob", role: "user", created_at: 0, updated_at: 0 };
-const CAROL: User = { id: 3, username: "carol", role: "user", created_at: 0, updated_at: 0 };
+const BOB: User = { id: 2, username: "bob", role: "user", created_at: 0, updated_at: 0, two_factor: false };
+const CAROL: User = { id: 3, username: "carol", role: "user", created_at: 0, updated_at: 0, two_factor: false };
 const OPS: TeamSummary = { id: 7, name: "ops", description: "on call", members: 1, environments: 1 };
 const OPS_DETAIL: TeamDetail = {
   id: 7,
