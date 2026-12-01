@@ -24,6 +24,6 @@ releases:
     chart: oci://ghcr.io/fleetops-run/charts/fleetops
     # Pin the chart so `helmfile apply` never upgrades by surprise; bump it to
     # upgrade FleetOps.
-    version: 1.9.0
+    version: 1.10.0
     values:
       - values.yaml
