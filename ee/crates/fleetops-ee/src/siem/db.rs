@@ -28,7 +28,7 @@ fn seal(store: &Store, id: i64, s: &SinkSecrets) -> Result<String> {
 }
 
 const COLS: &str = "id, name, kind, enabled, settings, secrets, cursor, gap_rows,
-    last_sent_at, last_error, last_error_at";
+    last_sent_at, last_error, last_error_at, include_transcripts";
 
 fn sink_from(r: &sqlx::sqlite::SqliteRow) -> Result<Sink> {
     Ok(Sink {
@@ -41,6 +41,7 @@ fn sink_from(r: &sqlx::sqlite::SqliteRow) -> Result<Sink> {
             .map_err(json_err)?,
         cursor: r.get("cursor"),
         gap_rows: r.get("gap_rows"),
+        include_transcripts: r.get("include_transcripts"),
         last_sent_at: r.get("last_sent_at"),
         last_error: r.get("last_error"),
         last_error_at: r.get("last_error_at"),
@@ -105,6 +106,16 @@ pub async fn get(store: &Store, id: i64) -> Result<(Sink, SinkSecrets)> {
         }
     };
     Ok((sink_from(&r)?, secrets))
+}
+
+pub async fn set_include_transcripts(store: &Store, id: i64, on: bool) -> Result<()> {
+    sqlx::query("UPDATE ee_audit_sinks SET include_transcripts = ? WHERE id = ?")
+        .bind(on)
+        .bind(id)
+        .execute(store.pool())
+        .await
+        .map_err(db_err)?;
+    Ok(())
 }
 
 pub async fn list(store: &Store) -> Result<Vec<Sink>> {

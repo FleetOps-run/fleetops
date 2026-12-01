@@ -364,3 +364,75 @@ async fn sink_ids_are_never_reused() {
     let b = sink_now(&f.ee).await;
     assert!(b > a, "{b} reuses {a}");
 }
+
+async fn row(ee: &Ee, action: &str) -> i64 {
+    ee.store
+        .insert_audit(&NewAudit {
+            ts: now_unix(),
+            user_id: None,
+            environment_id: None,
+            action,
+            target_type: None,
+            target_id: None,
+            result: "success",
+            detail: None,
+        })
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn summary_only_sink_skips_transcripts() {
+    let f = fx().await;
+    let all = sink_now(&f.ee).await;
+    let cursor = newest(&f.ee).await;
+    let summary = db::create(
+        &f.ee.store,
+        "summary",
+        SinkKind::Http,
+        true,
+        &SinkSettings::default(),
+        &SinkSecrets {
+            url: Some("https://siem.lan/in".into()),
+            ..Default::default()
+        },
+        cursor,
+        0,
+    )
+    .await
+    .unwrap();
+    db::set_include_transcripts(&f.ee.store, summary, false)
+        .await
+        .unwrap();
+    assert!(
+        db::get(&f.ee.store, all)
+            .await
+            .unwrap()
+            .0
+            .include_transcripts
+    );
+    let start = row(&f.ee, "container.exec").await;
+    let t = row(&f.ee, "exec.transcript").await;
+    let end = row(&f.ee, "exec.session.end").await;
+    tick(&f, 100).await;
+    let batches = f.rec.batches.lock().unwrap().clone();
+    assert!(batches.contains(&vec![start, t, end]), "{batches:?}");
+    assert!(batches.contains(&vec![start, end]), "{batches:?}");
+    let s = db::get(&f.ee.store, summary).await.unwrap().0;
+    assert_eq!((s.cursor, s.gap_rows), (end, 0));
+}
+
+#[tokio::test]
+async fn all_transcript_batch_advances_without_send() {
+    let f = fx().await;
+    let id = sink_now(&f.ee).await;
+    db::set_include_transcripts(&f.ee.store, id, false)
+        .await
+        .unwrap();
+    row(&f.ee, "exec.transcript").await;
+    let last = row(&f.ee, "exec.transcript").await;
+    tick(&f, 100).await;
+    assert!(f.rec.batches.lock().unwrap().is_empty(), "nothing sent");
+    let s = db::get(&f.ee.store, id).await.unwrap().0;
+    assert_eq!((s.cursor, s.gap_rows), (last, 0));
+}

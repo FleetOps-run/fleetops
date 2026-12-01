@@ -16358,7 +16358,8 @@
           "vuln_scan",
           "notifications",
           "audit_sinks",
-          "api_tokens"
+          "api_tokens",
+          "session_recording"
         ]
       },
       "FileKind": {
@@ -19912,7 +19913,7 @@
         "oneOf": [
           {
             "type": "object",
-            "description": "A payload for subscription `sub`: a `DockerEvent`, a `StatsSample`,\nan array of `LogLine`s, a task progress message, or a `WatchEvent`\n(kube-watch).",
+            "description": "A payload for subscription `sub`: a `DockerEvent`, a `StatsSample`,\nan array of `LogLine`s, a task progress message, or a `WatchEvent`\n(kube-watch). An `exec` subscription's first frame is\n`{\"recorded\": bool}`: whether the session is being recorded.",
             "required": [
               "sub",
               "data",
@@ -20416,6 +20417,13 @@
               "null"
             ]
           },
+          "include_transcripts": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Send `exec.transcript` rows. Creating: default `true`. Editing: left\nout keeps the stored value."
+          },
           "kind": {
             "$ref": "#/components/schemas/SinkKind"
           },
@@ -20497,7 +20505,8 @@
           "ca_set",
           "cursor",
           "behind",
-          "gap_rows"
+          "gap_rows",
+          "include_transcripts"
         ],
         "properties": {
           "behind": {
@@ -20530,6 +20539,10 @@
           "id": {
             "type": "integer",
             "format": "int64"
+          },
+          "include_transcripts": {
+            "type": "boolean",
+            "description": "`false`: session transcripts are skipped; summaries still go."
           },
           "kind": {
             "$ref": "#/components/schemas/SinkKind"

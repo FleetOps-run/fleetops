@@ -21,6 +21,7 @@ const sink = (over: Partial<SinkView> = {}): SinkView => ({
   cursor: 10,
   behind: 0,
   gap_rows: 0,
+  include_transcripts: true,
   last_sent_at: 1_790_000_000,
   last_error: null,
   last_error_at: null,
@@ -95,6 +96,20 @@ describe("audit forwarding", () => {
     await waitFor(() =>
       expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({ kind: "syslog", host: "siem.lan", port: 6514, transport: "tls" }),
     );
+  });
+
+  it("sends session transcripts by default and can turn them off", async () => {
+    const calls = mockFetch(routes([sink()], { [`PUT ${BASE}/1`]: { json: sink({ include_transcripts: false }) } }));
+    renderApp("/admin/audit-forwarding");
+    const t = await table();
+    await userEvent.click(within(within(t).getByRole("row", { name: /splunk/ })).getByRole("button", { name: "Edit splunk" }));
+    const d = await screen.findByRole("dialog", { name: "Edit splunk" });
+    const box = within(d).getByRole("checkbox", { name: "Send session transcripts" });
+    expect(box).toBeChecked();
+    expect(within(d).getByText("Off sends only the session summary.")).toBeInTheDocument();
+    await userEvent.click(box);
+    await userEvent.click(within(d).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(calls.find((c) => c.method === "PUT")?.body).toMatchObject({ include_transcripts: false }));
   });
 
   it("leaves secrets blank when editing and says so", async () => {

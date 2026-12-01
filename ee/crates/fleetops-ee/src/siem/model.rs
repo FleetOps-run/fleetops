@@ -75,6 +75,8 @@ pub struct Sink {
     /// The last audit id this sink accepted.
     pub cursor: i64,
     pub gap_rows: i64,
+    /// `false`: skip `exec.transcript` rows, send only session summaries.
+    pub include_transcripts: bool,
     pub last_sent_at: Option<i64>,
     pub last_error: Option<String>,
     pub last_error_at: Option<i64>,

@@ -475,3 +475,32 @@ async fn skip_to_now_unsticks_a_sink() {
         .await
         .contains(&"audit.sink.skip".to_string()));
 }
+
+#[tokio::test]
+async fn include_transcripts_defaults_true_and_update_keeps_it() {
+    let f = fx().await;
+    let r = create(&f, hec("splunk")).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.text);
+    assert_eq!(r.json()["include_transcripts"], true);
+    let id = r.json()["id"].as_i64().unwrap();
+    let mut b = hec("splunk");
+    b["include_transcripts"] = json!(false);
+    let r =
+        f.ee.send("PUT", &format!("{BASE}/{id}"), body(b), Some(&f.admin))
+            .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert_eq!(r.json()["include_transcripts"], false);
+    // Left out on the next edit: kept.
+    let r =
+        f.ee.send(
+            "PUT",
+            &format!("{BASE}/{id}"),
+            body(hec("splunk")),
+            Some(&f.admin),
+        )
+        .await;
+    assert_eq!(r.json()["include_transcripts"], false);
+    let mut b = hec("summary");
+    b["include_transcripts"] = json!(false);
+    assert_eq!(create(&f, b).await.json()["include_transcripts"], false);
+}

@@ -46,6 +46,8 @@ pub struct SinkView {
     pub behind: i64,
     /// Rows retention removed before this sink sent them.
     pub gap_rows: i64,
+    /// `false`: session transcripts are skipped; summaries still go.
+    pub include_transcripts: bool,
     pub last_sent_at: Option<i64>,
     pub last_error: Option<String>,
     pub last_error_at: Option<i64>,
@@ -88,6 +90,9 @@ pub struct SinkBody {
     pub headers: Vec<HeaderBody>,
     /// Creating only.
     pub start: Option<SinkStart>,
+    /// Send `exec.transcript` rows. Creating: default `true`. Editing: left
+    /// out keeps the stored value.
+    pub include_transcripts: Option<bool>,
 }
 
 fn yes() -> bool {
@@ -193,6 +198,7 @@ async fn view(s: &AppState, sink: Sink, secrets: &SinkSecrets) -> ApiResult<Sink
         name: sink.name,
         kind: sink.kind,
         enabled: sink.enabled,
+        include_transcripts: sink.include_transcripts,
         target,
         transport: sink.settings.transport,
         url_set: secrets.url.is_some(),
@@ -280,6 +286,9 @@ pub async fn create(
         now_unix(),
     )
     .await?;
+    if let Some(on) = b.include_transcripts {
+        db::set_include_transcripts(&s.store, id, on).await?;
+    }
     audit(&s, admin.user.id, "audit.sink.create", &name, b.kind).await;
     Ok((StatusCode::CREATED, Json(view_id(&s, id).await?)))
 }
@@ -312,6 +321,9 @@ pub async fn update(
         now_unix(),
     )
     .await?;
+    if let Some(on) = b.include_transcripts {
+        db::set_include_transcripts(&s.store, id, on).await?;
+    }
     audit(&s, admin.user.id, "audit.sink.update", &name, b.kind).await;
     Ok(Json(view_id(&s, id).await?))
 }

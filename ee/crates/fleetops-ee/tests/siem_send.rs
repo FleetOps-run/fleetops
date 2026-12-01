@@ -33,6 +33,7 @@ fn sink(kind: SinkKind, settings: SinkSettings) -> Sink {
         settings,
         cursor: 0,
         gap_rows: 0,
+        include_transcripts: true,
         last_sent_at: None,
         last_error: None,
         last_error_at: None,

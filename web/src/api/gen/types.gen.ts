@@ -1058,7 +1058,7 @@ export type ExecOptions = {
 /**
  * An Enterprise feature a license can grant.
  */
-export type Feature = 'audit_export' | 'teams' | 'rbac' | 'sso' | 'backup' | 'vuln_scan' | 'notifications' | 'audit_sinks' | 'api_tokens';
+export type Feature = 'audit_export' | 'teams' | 'rbac' | 'sso' | 'backup' | 'vuln_scan' | 'notifications' | 'audit_sinks' | 'api_tokens' | 'session_recording';
 
 export type FileKind = 'secret' | 'config';
 
@@ -2615,6 +2615,11 @@ export type SinkBody = {
     enabled?: boolean;
     headers?: Array<HeaderBody>;
     host?: string | null;
+    /**
+     * Send `exec.transcript` rows. Creating: default `true`. Editing: left
+     * out keeps the stored value.
+     */
+    include_transcripts?: boolean | null;
     kind: SinkKind;
     name: string;
     port?: number | null;
@@ -2654,6 +2659,10 @@ export type SinkView = {
     gap_rows: number;
     header_names: Array<string>;
     id: number;
+    /**
+     * `false`: session transcripts are skipped; summaries still go.
+     */
+    include_transcripts: boolean;
     kind: SinkKind;
     last_error?: string | null;
     last_error_at?: number | null;

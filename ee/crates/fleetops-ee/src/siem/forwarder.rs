@@ -116,7 +116,21 @@ impl Forwarder {
             // Rows are only ever removed oldest first, so a hole after the
             // cursor is rows retention took before this sink sent them.
             let gap = (rows[0].id - sink.cursor - 1).max(0);
-            match self.sender.send(&sink, &secrets, &rows).await {
+            let fetched = rows.len() as i64;
+            // Filtered after the fetch, so gaps still come from id holes.
+            let rows: Vec<_> = if sink.include_transcripts {
+                rows
+            } else {
+                rows.into_iter()
+                    .filter(|r| r.action != "exec.transcript")
+                    .collect()
+            };
+            let sent = if rows.is_empty() {
+                Ok(())
+            } else {
+                self.sender.send(&sink, &secrets, &rows).await
+            };
+            match sent {
                 Ok(()) => {
                     db::advance(&s.store, id, last, gap, now).await?;
                     self.succeeded(id);
@@ -131,7 +145,7 @@ impl Forwarder {
                     return Ok(());
                 }
             }
-            if (rows.len() as i64) < BATCH {
+            if fetched < BATCH {
                 return Ok(());
             }
         }

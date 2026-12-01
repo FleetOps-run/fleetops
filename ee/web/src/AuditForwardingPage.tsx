@@ -58,6 +58,7 @@ function SinkDialog({ sink, onClose }: { sink?: SinkView; onClose: () => void })
   const [name, setName] = useState(sink?.name ?? "");
   const [kind, setKind] = useState<SinkKind>(sink?.kind ?? "syslog");
   const [enabled, setEnabled] = useState(sink?.enabled ?? true);
+  const [transcripts, setTranscripts] = useState(sink?.include_transcripts ?? true);
   const [host, setHost] = useState(sink?.kind === "syslog" ? (sink.target.split(":")[0] ?? "") : "");
   const [port, setPort] = useState(sink?.kind === "syslog" ? (sink.target.split(":")[1] ?? "514") : "514");
   const [transport, setTransport] = useState<SyslogTransport>(sink?.transport ?? "udp");
@@ -72,6 +73,7 @@ function SinkDialog({ sink, onClose }: { sink?: SinkView; onClose: () => void })
     name,
     kind,
     enabled,
+    include_transcripts: transcripts,
     host: kind === "syslog" ? host : null,
     port: kind === "syslog" ? Number(port) : null,
     transport: kind === "syslog" ? transport : null,
@@ -198,6 +200,19 @@ function SinkDialog({ sink, onClose }: { sink?: SinkView; onClose: () => void })
         <Checkbox checked={enabled} onCheckedChange={(v) => setEnabled(v === true)} />
         Enabled
       </Label>
+      <div>
+        <Label className="flex items-center gap-2 font-normal">
+          <Checkbox
+            checked={transcripts}
+            onCheckedChange={(v) => setTranscripts(v === true)}
+            aria-describedby="sink-transcripts-hint"
+          />
+          Send session transcripts
+        </Label>
+        <p id="sink-transcripts-hint" className="text-muted-foreground mt-1 text-xs">
+          Off sends only the session summary.
+        </p>
+      </div>
     </FormDialog>
   );
 }
