@@ -32,7 +32,7 @@ axum-server = { version = "0.9", features = ["tls-rustls-no-provider"] }
 clap = { version = "4", features = ["derive", "env"] }
 data-encoding = "2"
 futures-util = "0.3"
-gix = { version = "0.90", default-features = false, features = ["blocking-http-transport-reqwest", "sha1"] }
+gix = { version = "0.91", default-features = false, features = ["blocking-http-transport-reqwest", "sha1"] }
 flate2 = "1"
 hex = "0.4"
 hmac = "0.13"
